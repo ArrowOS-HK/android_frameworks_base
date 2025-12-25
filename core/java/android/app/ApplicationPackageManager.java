@@ -107,6 +107,7 @@ import android.os.storage.VolumeInfo;
 import android.permission.PermissionControllerManager;
 import android.permission.PermissionManager;
 import android.provider.Settings;
+import android.security.pif.PlayIntegritySpoofService;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
@@ -964,6 +965,11 @@ public class ApplicationPackageManager extends PackageManager {
 
         if (name != null && FEATURES_PIXEL.contains(name)) return true;
         if (name != null && FEATURES_PIXEL_OTHERS.contains(name)) return true;
+
+        PlayIntegritySpoofService pifService = PlayIntegritySpoofService.getInstance();
+        if (pifService.shouldSpoofPhotos(ActivityThread.currentPackageName())) {
+            return pifService.hasSystemFeature(name, version);
+        }
 
         return mHasSystemFeatureCache.query(new HasSystemFeatureQuery(name, version));
     }
