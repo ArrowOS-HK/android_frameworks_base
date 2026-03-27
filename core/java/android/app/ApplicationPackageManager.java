@@ -967,8 +967,9 @@ public class ApplicationPackageManager extends PackageManager {
         if (name != null && FEATURES_PIXEL_OTHERS.contains(name)) return true;
 
         PlayIntegritySpoofService pifService = PlayIntegritySpoofService.getInstance();
-        if (pifService.shouldSpoofPhotos(ActivityThread.currentPackageName())) {
-            return pifService.hasSystemFeature(name, version);
+        Boolean spoofedResult = pifService.hasSystemFeature(name, version);
+        if (spoofedResult != null) {
+            return spoofedResult;
         }
 
         return mHasSystemFeatureCache.query(new HasSystemFeatureQuery(name, version));
