@@ -104,6 +104,7 @@ import com.android.internal.util.ConcurrentUtils;
 import com.android.internal.util.EmergencyAffordanceManager;
 import com.android.internal.util.FrameworkStatsLog;
 import com.android.internal.widget.ILockSettings;
+import com.android.server.AxExtServiceFactory;
 import com.android.server.am.ActivityManagerService;
 import com.android.server.ambientcontext.AmbientContextManagerService;
 import com.android.server.appbinding.AppBindingService;
@@ -904,6 +905,9 @@ public final class SystemServer implements Dumpable {
             mDumper.addDumpable(mSystemServiceManager);
 
             LocalServices.addService(SystemServiceManager.class, mSystemServiceManager);
+
+            AxExtServiceFactory.init(mSystemContext);
+
             // Prepare the thread pool for init tasks that can be parallelized
             SystemServerInitThreadPool tp = SystemServerInitThreadPool.start();
             mDumper.addDumpable(tp);
@@ -1135,6 +1139,7 @@ public final class SystemServer implements Dumpable {
         mActivityManagerService.setSystemServiceManager(mSystemServiceManager);
         mActivityManagerService.setInstaller(installer);
         mWindowManagerGlobalLock = atm.getGlobalLock();
+        AxExtServiceFactory.injectActivityManagerService(mActivityManagerService);
         t.traceEnd();
 
         // Data loader manager service needs to be started before package manager
@@ -1283,6 +1288,7 @@ public final class SystemServer implements Dumpable {
         }
 
         t.traceBegin("StartUserManagerService");
+        AxExtServiceFactory.injectPackageManagerservice(mPackageManagerService);
         mSystemServiceManager.startService(UserManagerService.LifeCycle.class);
         t.traceEnd();
 
@@ -1312,17 +1318,6 @@ public final class SystemServer implements Dumpable {
         // Manages Overlay packages
         t.traceBegin("StartOverlayManagerService");
         mSystemServiceManager.startService(new OverlayManagerService(mSystemContext));
-        t.traceEnd();
-
-        // latency test ONLY
-        // this is probably no-op, intializes the tricky store instance for system server
-        // for system use cases - nte: maybe not needed at all, since keystore/cert requests are per-app context
-        t.traceBegin("StartTrickyStoreService");
-        try {
-            android.security.trickystore.TrickyStoreService.getInstance().initialize();
-        } catch (Throwable e) {
-            Slog.e(TAG, "Failed to initialize TrickyStoreService", e);
-        }
         t.traceEnd();
 
         t.traceBegin("InitVBMetaDigest");
@@ -1613,6 +1608,7 @@ public final class SystemServer implements Dumpable {
             mSystemServiceManager.startBootPhase(t, SystemService.PHASE_WAIT_FOR_SENSOR_SERVICE);
             wm = WindowManagerService.main(context, inputManager, !mFirstBoot, mOnlyCore,
                     new PhoneWindowManager(), mActivityManagerService.mActivityTaskManager);
+            AxExtServiceFactory.injectWindowManagerService(wm);
             ServiceManager.addService(Context.WINDOW_SERVICE, wm, /* allowIsolated= */ false,
                     DUMP_FLAG_PRIORITY_CRITICAL | DUMP_FLAG_PROTO);
             ServiceManager.addService(Context.INPUT_SERVICE, inputManager,
