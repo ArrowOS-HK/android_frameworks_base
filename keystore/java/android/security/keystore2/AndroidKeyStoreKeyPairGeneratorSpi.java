@@ -1155,6 +1155,12 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
             params.add(KeyStore2ParameterUtils.makeEnum(
                     KeymasterDefs.KM_TAG_PADDING, padding
             ));
+            if (padding == KeymasterDefs.KM_PAD_RSA_OAEP) {
+                // KeyMint 3+ requires RSA_OAEP_MGF_DIGEST; default to SHA-1.
+                params.add(KeyStore2ParameterUtils.makeEnum(
+                        Tag.RSA_OAEP_MGF_DIGEST, KeymasterDefs.KM_DIGEST_SHA1
+                ));
+            }
         });
         ArrayUtils.forEach(mKeymasterSignaturePaddings, (padding) -> {
             params.add(KeyStore2ParameterUtils.makeEnum(
