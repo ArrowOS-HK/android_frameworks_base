@@ -89,6 +89,9 @@ public abstract class KeyStore2ParameterUtils {
             case Tag.PADDING:
                 kp.value = KeyParameterValue.paddingMode(v);
                 break;
+            case Tag.RSA_OAEP_MGF_DIGEST:
+                kp.value = KeyParameterValue.digest(v);
+                break;
             case Tag.USER_AUTH_TYPE:
                 kp.value = KeyParameterValue.hardwareAuthenticatorType(v);
                 break;
