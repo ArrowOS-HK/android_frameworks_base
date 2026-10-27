@@ -106,6 +106,7 @@ import java.util.function.Predicate;
  */
 public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGeneratorSpi {
     private static final String TAG = "AndroidKeyStoreKeyPairGeneratorSpi";
+    private static final int MAX_ATTESTATION_CHALLENGE_SIZE_BYTES = 128;
 
     public static class RSA extends AndroidKeyStoreKeyPairGeneratorSpi {
         public RSA() {
@@ -946,6 +947,11 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
         return updated.metadata;
     }
 
+    /**
+     * Keep the hardware key, but when leaf processing is enabled store its
+     * corresponding certificate metadata. On failure the unmodified hardware
+     * metadata is returned. The calling key must remain usable in either case.
+     */
     private KeyMetadata maybeUpdateAttestedCertificate(KeyDescriptor descriptor,
             KeyMetadata metadata, String[] packages) {
         if (metadata == null || metadata.certificate == null) return metadata;
@@ -976,6 +982,8 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
         } catch (Exception e) {
             Log.w(TAG, "Failed to update generated hardware certificate; keeping native key", e);
             try {
+                // The write can have succeeded before an error reading metadata.
+                // Returning the persisted metadata if possible avoids stale chains.
                 KeyDescriptor generatedKeyDescriptor = metadata.key != null
                         ? metadata.key : descriptor;
                 return requireUpdatedMetadata(generatedKeyDescriptor);
@@ -1035,10 +1043,16 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
     }
 
     private void addAttestationParameters(@NonNull List<KeyParameter> params)
-            throws ProviderException, IllegalArgumentException, DeviceIdAttestationException {
+            throws ProviderException, IllegalArgumentException, DeviceIdAttestationException,
+            InvalidAlgorithmParameterException {
         byte[] challenge = mSpec.getAttestationChallenge();
 
         if (challenge != null) {
+            if (challenge.length > MAX_ATTESTATION_CHALLENGE_SIZE_BYTES) {
+                throw new InvalidAlgorithmParameterException(
+                        "Attestation challenge length must be <= "
+                                + MAX_ATTESTATION_CHALLENGE_SIZE_BYTES + " bytes");
+            }
             params.add(KeyStore2ParameterUtils.makeBytes(
                     KeymasterDefs.KM_TAG_ATTESTATION_CHALLENGE, challenge
             ));
