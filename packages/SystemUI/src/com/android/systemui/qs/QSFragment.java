@@ -483,7 +483,8 @@ public class QSFragment extends LifecycleFragment implements QS, CommandQueue.Ca
                 || mHeaderAnimating || mShowCollapsedOnKeyguard);
         mFooter.setVisibility(footerVisible ? View.VISIBLE : View.INVISIBLE);
         if (mFooterActionsRoot != null) {
-            mFooterActionsRoot.setVisibility(invQs ? View.GONE : View.VISIBLE);
+            mFooterActionsRoot.setVisibility(
+                    invQs ? View.GONE : (footerVisible ? View.VISIBLE : View.INVISIBLE));
         }
         mQSFooterActionsViewModel.onVisibilityChangeRequested(footerVisible);
         mFooter.setExpanded((keyguardShowing && !mHeaderAnimating && !mShowCollapsedOnKeyguard)
@@ -684,7 +685,8 @@ public class QSFragment extends LifecycleFragment implements QS, CommandQueue.Ca
         mQSPanelController.setIsOnKeyguard(onKeyguard);
         mFooter.setExpansion(onKeyguardAndExpanded ? 1 : expansion);
         float footerActionsExpansion =
-                onKeyguardAndExpanded ? 1 : mInSplitShade ? alphaProgress : expansion;
+                mQsDisabled ? 0f
+                        : (onKeyguardAndExpanded ? 1 : mInSplitShade ? alphaProgress : expansion);
         mQSFooterActionsViewModel.onQuickSettingsExpansionChanged(footerActionsExpansion,
                 mInSplitShade);
         mQSPanelController.setRevealExpansion(expansion);
@@ -879,9 +881,16 @@ public class QSFragment extends LifecycleFragment implements QS, CommandQueue.Ca
         mContainer.updateExpansion();
         boolean customizing = isCustomizing();
         mQSPanelScrollView.setVisibility(!customizing ? View.VISIBLE : View.INVISIBLE);
-        mFooter.setVisibility(!customizing ? View.VISIBLE : View.INVISIBLE);
-        mQSFooterActionsViewModel.onVisibilityChangeRequested(!customizing);
-        mHeader.setVisibility(!customizing ? View.VISIBLE : View.INVISIBLE);
+        if (customizing) {
+            mFooter.setVisibility(View.INVISIBLE);
+            if (mFooterActionsRoot != null && !TileUtils.isInvQsEnabled(getContext())) {
+                mFooterActionsRoot.setVisibility(View.INVISIBLE);
+            }
+            mQSFooterActionsViewModel.onVisibilityChangeRequested(false);
+            mHeader.setVisibility(View.INVISIBLE);
+        } else {
+            updateQsState();
+        }
         // Let the panel know the position changed and it needs to update where notifications
         // and whatnot are.
         mPanelView.onQsHeightChanged();
