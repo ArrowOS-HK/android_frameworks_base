@@ -25,7 +25,9 @@
         android:fitsSystemWindows="true"
         android:outlineAmbientShadowColor="@android:color/transparent"
         android:outlineSpotShadowColor="@android:color/transparent"
-        android:background="@android:color/transparent"
+        android:background="@color/settingslib_colorSurfaceHeader"
+        android:translationZ="1dp"
+        app:elevation="0dp"
         android:theme="@style/Theme.CollapsingToolbar.Settings">
 
         <com.google.android.material.appbar.CollapsingToolbarLayout
@@ -63,5 +65,7 @@
         android:id="@+id/content_frame"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clipChildren="true"
+        android:clipToPadding="true"
         app:layout_behavior="@string/appbar_scrolling_view_behavior"/>
 </merge>
