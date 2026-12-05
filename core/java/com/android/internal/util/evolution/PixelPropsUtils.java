@@ -42,7 +42,6 @@ import android.util.Log;
 
 import com.android.internal.R;
 import com.android.internal.util.evolution.PixelDeviceRepository;
-import com.android.internal.util.evolution.Utils;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -418,11 +417,8 @@ public final class PixelPropsUtils {
 
     private static Set<String> getLauncherPkgs() {
         synchronized (PixelPropsUtils.class) {
-            if (mLauncherPkgs == null || mLauncherPkgs.isEmpty()) {
-                mLauncherPkgs =
-                        new HashSet<>(
-                                Arrays.asList(
-                                        getStringArrayResSafely(R.array.config_launcherPackages)));
+            if (mLauncherPkgs == null) {
+                mLauncherPkgs = new HashSet<>();
             }
             return mLauncherPkgs;
         }
@@ -500,41 +496,16 @@ public final class PixelPropsUtils {
 
     // Whitelist of package names to bypass FGS type validation
     public static boolean shouldBypassFGSValidation(String packageName) {
-        if (Arrays.asList(getStringArrayResSafely(R.array.config_fgsTypeValidationBypassPackages))
-                .contains(packageName)) {
-            dlog("shouldBypassFGSValidation: "
-                    + "Bypassing FGS type validation for whitelisted app: "
-                    + packageName);
-            return true;
-        }
         return false;
     }
 
     // Whitelist of package names to bypass alarm manager validation
     public static boolean shouldBypassAlarmManagerValidation(String packageName) {
-        if (Arrays.asList(
-                        getStringArrayResSafely(
-                                R.array.config_alarmManagerValidationBypassPackages))
-                .contains(packageName)) {
-            dlog("shouldBypassAlarmManagerValidation: "
-                    + "Bypassing alarm manager validation for whitelisted app: "
-                    + packageName);
-            return true;
-        }
         return false;
     }
 
     // Whitelist of package names to bypass broadcast receiver validation
     public static boolean shouldBypassBroadcastReceiverValidation(String packageName) {
-        if (Arrays.asList(
-                        getStringArrayResSafely(
-                                R.array.config_broadcastReceiverValidationBypassPackages))
-                .contains(packageName)) {
-            dlog("shouldBypassBroadcastReceiverValidation: "
-                    + "Bypassing broadcast receiver validation for whitelisted app: "
-                    + packageName);
-            return true;
-        }
         return false;
     }
 

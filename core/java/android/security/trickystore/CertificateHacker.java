@@ -97,7 +97,7 @@ public final class CertificateHacker {
                 ASN1TaggedObject taggedObject = (ASN1TaggedObject) element;
                 int tagNo = taggedObject.getTagNo();
                 if (tagNo == 704) {
-                    originalRootOfTrust = taggedObject.getBaseObject().toASN1Primitive();
+                    originalRootOfTrust = taggedObject.getObject();
                 } else if (tagNo == 705 || tagNo == 706 || tagNo == 718 || tagNo == 719) {
                     // Real KeyMint already reports these; hackAttestExtension() re-adds
                     // them with the configured values, so keeping the originals would

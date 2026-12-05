@@ -42,6 +42,7 @@ import com.android.internal.util.function.QuadFunction;
 import com.android.server.om.OverlayReferenceMapper;
 import com.android.server.pm.parsing.pkg.AndroidPackage;
 import com.android.server.pm.pkg.PackageStateInternal;
+import com.android.server.pm.pkg.SharedUserApi;
 import com.android.server.pm.snapshot.PackageDataSnapshot;
 import com.android.server.utils.SnapshotCache;
 import com.android.server.utils.Watched;
@@ -365,7 +366,9 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
                 || packageName.startsWith("org.evolution.")
                 || packageName.startsWith("org.lunaris.")
                 || packageName.startsWith("org.omnirom.")
-                || packageName.startsWith("org.protonaosp.");
+                || packageName.startsWith("org.protonaosp.")
+                || packageName.startsWith("com.arrow.")
+                || packageName.startsWith("org.arrowos.");
     }
 
     public static boolean shouldHideFromUid(@NonNull Computer snapshot, int callingUid,
@@ -477,6 +480,7 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
                 }
             } else {
                 if (!shouldFilterApplicationInternal(snapshot,
+                        callingUid, callingSetting, targetPkgSetting, userId)) {
                     return false;
                 }
             }

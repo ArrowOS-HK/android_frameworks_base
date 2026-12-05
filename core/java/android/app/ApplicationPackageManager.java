@@ -917,8 +917,7 @@ public class ApplicationPackageManager extends PackageManager {
                 "com.google.android.apps.pixel.creativeassistant"
         );
 
-        final String device = SystemProperties.get("ro.evolution.device");
-        IS_TENSOR_DEVICE = TENSOR_CODENAMES.contains(device);
+        IS_TENSOR_DEVICE = TENSOR_CODENAMES.contains(Build.DEVICE);
     }
 
     @Override

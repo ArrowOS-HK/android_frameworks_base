@@ -751,17 +751,13 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
                 }
                 params.packages = packages;
 
-                // KeyMint 3+ reports the MGF1 digests, not the primary digests, under
-                // RSA_OAEP_MGF_DIGEST. mKeymasterMgf1Digests already holds the SHA-1
-                // default when the spec named none, same as the real generation path.
+                // KeyMint 3+ reports RSA_OAEP_MGF_DIGEST; Android 13 has no custom
+                // MGF1 digest API on KeyGenParameterSpec, so default to SHA-1.
                 if (mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_RSA
-                        && mKeymasterEncryptionPaddings != null
-                        && mKeymasterMgf1Digests != null) {
+                        && mKeymasterEncryptionPaddings != null) {
                     for (int padding : mKeymasterEncryptionPaddings) {
                         if (padding == KeymasterDefs.KM_PAD_RSA_OAEP) {
-                            for (int d : mKeymasterMgf1Digests) {
-                                params.rsaOaepMgfDigest.add(d);
-                            }
+                            params.rsaOaepMgfDigest.add(KeymasterDefs.KM_DIGEST_SHA1);
                             break;
                         }
                     }

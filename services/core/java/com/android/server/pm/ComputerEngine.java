@@ -5675,7 +5675,7 @@ public class ComputerEngine implements Computer {
         final int callingUid = Binder.getCallingUid();
         final PackageStateInternal packageSetting = mSettings.getPackage(packageName);
         if (packageSetting == null || mSettings.getSharedUserFromPackageName(packageName) == null
-                || shouldFilterApplicationIncludingUninstalled(packageSetting, callingUid, userId)) {
+                || shouldFilterApplication(packageSetting, callingUid, userId)) {
             return EmptyArray.STRING;
         }
 

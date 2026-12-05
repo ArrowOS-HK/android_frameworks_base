@@ -203,7 +203,7 @@ public final class AttestationUtils {
             for (int i = 0; i < teeEnforced.size(); i++) {
                 ASN1TaggedObject tagged = (ASN1TaggedObject) teeEnforced.getObjectAt(i);
                 if (tagged.getTagNo() == 704) {
-                    ASN1Sequence rootOfTrust = (ASN1Sequence) tagged.getBaseObject();
+                    ASN1Sequence rootOfTrust = (ASN1Sequence) tagged.getObject();
                     if (rootOfTrust.size() >= 4) {
                         ASN1OctetString bootHashOctet = (ASN1OctetString) rootOfTrust.getObjectAt(3);
                         byte[] hash = bootHashOctet.getOctets();
@@ -241,8 +241,8 @@ public final class AttestationUtils {
             case Build.VERSION_CODES.S: return 120000;
             case Build.VERSION_CODES.S_V2: return 120100;
             case Build.VERSION_CODES.TIRAMISU: return 130000;
-            case Build.VERSION_CODES.UPSIDE_DOWN_CAKE: return 140000;
-            case Build.VERSION_CODES.VANILLA_ICE_CREAM: return 150000;
+            case 34: return 140000; // UPSIDE_DOWN_CAKE
+            case 35: return 150000; // VANILLA_ICE_CREAM
             default: return (Build.VERSION.SDK_INT - 20) * 10000;
         }
     }
@@ -257,8 +257,8 @@ public final class AttestationUtils {
                 return 100;
             case Build.VERSION_CODES.TIRAMISU:
                 return 200;
-            case Build.VERSION_CODES.UPSIDE_DOWN_CAKE:
-            case Build.VERSION_CODES.VANILLA_ICE_CREAM:
+            case 34: // UPSIDE_DOWN_CAKE
+            case 35: // VANILLA_ICE_CREAM
                 return 300;
             default:
                 return 400;
