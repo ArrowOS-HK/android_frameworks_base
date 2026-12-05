@@ -25,6 +25,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.os.Trace
@@ -37,11 +38,15 @@ import android.provider.CalendarContract
 import android.provider.Settings
 import android.util.Pair
 import android.view.DisplayCutout
+import android.view.Gravity
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.widget.TextView
 import androidx.annotation.VisibleForTesting
 import androidx.constraintlayout.motion.widget.MotionLayout
+import androidx.constraintlayout.widget.ConstraintSet
+import com.android.internal.policy.SystemBarUtils
 import com.android.settingslib.Utils
 import com.android.systemui.Dumpable
 import com.android.systemui.R
@@ -58,6 +63,7 @@ import com.android.systemui.qs.HeaderPrivacyIconsController
 import com.android.systemui.qs.TileUtils
 import com.android.systemui.qs.carrier.QSCarrierGroup
 import com.android.systemui.qs.carrier.QSCarrierGroupController
+import com.android.systemui.qs.inv.InvStyleHelper
 import com.android.systemui.shade.ShadeHeaderController.Companion.HEADER_TRANSITION_ID
 import com.android.systemui.shade.ShadeHeaderController.Companion.LARGE_SCREEN_HEADER_CONSTRAINT
 import com.android.systemui.shade.ShadeHeaderController.Companion.LARGE_SCREEN_HEADER_TRANSITION_ID
@@ -79,6 +85,7 @@ import com.android.systemui.util.ViewController
 import java.io.PrintWriter
 import javax.inject.Inject
 import javax.inject.Named
+import kotlin.math.roundToInt
 
 import com.android.systemui.flags.FeatureFlags
 import com.android.systemui.flags.Flags
@@ -149,6 +156,7 @@ constructor(
              context.contentResolver, Settings.System.STATUS_BAR_BATTERY_STYLE, 0, UserHandle.USER_CURRENT)
     private var qsBatteryStyle = Settings.System.getIntForUser(
              context.contentResolver, Settings.System.QS_BATTERY_STYLE, -1, UserHandle.USER_CURRENT)
+    private val cosClipRect = Rect()
 
     private lateinit var iconManager: StatusBarIconController.TintedIconManager
     private lateinit var carrierIconSlots: List<String>
@@ -169,6 +177,17 @@ constructor(
     private var textColorPrimary = Color.TRANSPARENT
 
     private var privacyChipVisible = false
+    private var cosHeaderConstraintsApplied = false
+    private val tmpParentLoc = IntArray(2)
+    private val tmpAnchorLoc = IntArray(2)
+    private val tmpSvLoc = IntArray(2)
+    private var cosPreDrawRegistered = false
+    private val cosPreDrawListener = ViewTreeObserver.OnPreDrawListener {
+        if (visible && isCosExpandedHeaderMode()) {
+            syncCosHeaderPosition(qsExpandedFraction.coerceIn(0f, 1f))
+        }
+        true
+    }
     private var qsDisabled = false
     private var visible = false
         set(value) {
@@ -216,18 +235,22 @@ constructor(
     /** Expansion fraction of the QQS/QS shade. This is not the expansion between QQS <-> QS. */
     var shadeExpandedFraction = -1f
         set(value) {
-            if (qsVisible && field != value) {
-                header.alpha = ShadeInterpolation.getContentAlpha(value)
+            if (field != value) {
                 field = value
+                if (qsVisible) {
+                    header.alpha = ShadeInterpolation.getContentAlpha(value)
+                }
             }
         }
 
     /** Expansion fraction of the QQS <-> QS animation. */
     var qsExpandedFraction = -1f
         set(value) {
-            if (visible && field != value) {
+            if (field != value) {
                 field = value
-                updatePosition()
+                if (visible) {
+                    updatePosition()
+                }
             }
         }
 
@@ -267,8 +290,14 @@ constructor(
                     combinedShadeHeadersConstraintManager.privacyChipVisibilityConstraints(visible)
                 header.updateAllConstraints(update)
                 setBatteryClickable(qsExpandedFraction == 1f || !visible)
+                updatePosition()
             }
         }
+
+    private val invHeaderVisibilityListener = Runnable {
+        updateHeaderInkColors()
+        updatePosition()
+    }
 
     private val configurationControllerListener =
         object : ConfigurationController.ConfigurationListener {
@@ -401,17 +430,23 @@ constructor(
             v.pivotX = newPivot
             v.pivotY = v.height.toFloat() / 2
 
-            val carrierStartPad = if (largeScreenActive) 0 else (v.width * v.scaleX).toInt()
-            qsCarrierGroup.setPaddingRelative(carrierStartPad, 0, 0, 0)
+            val cosExpanded = isCosExpandedHeaderMode()
+            val carrierStartPad = if (largeScreenActive || cosExpanded) 0 else (v.width * v.scaleX).toInt()
+            if (qsCarrierGroup.paddingStart != carrierStartPad) {
+                qsCarrierGroup.setPaddingRelative(carrierStartPad, 0, 0, 0)
+            }
         }
 
         dumpManager.registerDumpable(this)
         configurationController.addCallback(configurationControllerListener)
         demoModeController.addCallback(demoModeReceiver)
         statusBarIconController.addIconGroup(iconManager)
+        InvStyleHelper.registerHeaderVisibilityListener(invHeaderVisibilityListener)
     }
 
     override fun onViewDetached() {
+        updateCosPreDrawListener(false)
+        InvStyleHelper.unregisterHeaderVisibilityListener(invHeaderVisibilityListener)
         privacyIconsController.chipVisibilityListener = null
         dumpManager.unregisterDumpable(this::class.java.simpleName)
         configurationController.removeCallback(configurationControllerListener)
@@ -495,10 +530,14 @@ constructor(
     }
 
     private fun updateScrollY() {
-        if (!largeScreenActive && !TileUtils.isInvQsEnabled(context)) {
+        val invQs = TileUtils.isInvQsEnabled(context)
+        if (!largeScreenActive && !invQs) {
             header.scrollY = qsScrollY
         } else if (header.scrollY != 0) {
             header.scrollY = 0
+        }
+        if (invQs) {
+            updatePosition()
         }
     }
 
@@ -533,6 +572,9 @@ constructor(
             header.visibility = visibility
             visible = visibility == View.VISIBLE
         }
+        if (qsVisible && shadeExpandedFraction >= 0f) {
+            header.alpha = ShadeInterpolation.getContentAlpha(shadeExpandedFraction)
+        }
         updateQsBatteryStyle()
     }
 
@@ -549,22 +591,77 @@ constructor(
         updateScrollY()
     }
 
+    private fun isCosExpandedHeaderMode(): Boolean =
+        TileUtils.isInvQsEnabled(context) &&
+            !largeScreenActive &&
+            !customizing &&
+            !InvStyleHelper.isInvEditMode() &&
+            InvStyleHelper.isCosExpandedHeaderActive()
+
+    private fun updateQQSConstraintsForCos(cosActive: Boolean) {
+        if (cosHeaderConstraintsApplied == cosActive) return
+        cosHeaderConstraintsApplied = cosActive
+        val minHeight = resources.getDimensionPixelSize(R.dimen.large_screen_shade_header_min_height)
+        header.updateConstraints(QQS_HEADER_CONSTRAINT) {
+            clear(R.id.carrier_group, ConstraintSet.START)
+            clear(R.id.carrier_group, ConstraintSet.END)
+            clear(R.id.carrier_group, ConstraintSet.TOP)
+            clear(R.id.carrier_group, ConstraintSet.BOTTOM)
+            constrainHeight(R.id.carrier_group, minHeight)
+            constrainWidth(R.id.carrier_group, ConstraintSet.WRAP_CONTENT)
+            if (cosActive) {
+                constrainedWidth(R.id.carrier_group, true)
+                connect(R.id.carrier_group, ConstraintSet.START, R.id.begin_guide, ConstraintSet.START)
+                connect(R.id.carrier_group, ConstraintSet.END, R.id.barrier, ConstraintSet.START)
+                connect(R.id.carrier_group, ConstraintSet.TOP, ConstraintSet.PARENT_ID, ConstraintSet.TOP)
+                connect(R.id.carrier_group, ConstraintSet.BOTTOM, ConstraintSet.PARENT_ID, ConstraintSet.BOTTOM)
+                setHorizontalBias(R.id.carrier_group, 0f)
+                setVisibilityMode(R.id.carrier_group, ConstraintSet.VISIBILITY_MODE_IGNORE)
+                setAlpha(R.id.carrier_group, 1f)
+            } else {
+                constrainedWidth(R.id.carrier_group, false)
+                connect(R.id.carrier_group, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
+                connect(R.id.carrier_group, ConstraintSet.TOP, ConstraintSet.PARENT_ID, ConstraintSet.TOP)
+                setVisibilityMode(R.id.carrier_group, ConstraintSet.VISIBILITY_MODE_NORMAL)
+                setAlpha(R.id.carrier_group, 0f)
+            }
+        }
+    }
+
     private fun updatePosition() {
         val invQs = TileUtils.isInvQsEnabled(context)
+        val cosExpanded = isCosExpandedHeaderMode()
+        updateQQSConstraintsForCos(cosExpanded)
+
         if (!largeScreenActive && visible) {
             logInstantEvent("updatePosition: $qsExpandedFraction")
-            header.progress = if (invQs) 0f else qsExpandedFraction
+            val targetProgress = if (invQs) 0f else qsExpandedFraction
+            if (header.progress != targetProgress) {
+                header.progress = targetProgress
+            }
             updateBatteryMode()
         }
-        val carrierStartPad = if (largeScreenActive) 0 else (clock.width * clock.scaleX).toInt()
+        val carrierStartPad = if (largeScreenActive || cosExpanded) 0 else (clock.width * clock.scaleX).toInt()
         if (qsCarrierGroup.paddingStart != carrierStartPad) {
             qsCarrierGroup.setPaddingRelative(carrierStartPad, 0, 0, 0)
         }
+        val targetCarrierGravity = if (cosExpanded) {
+            Gravity.START or Gravity.CENTER_VERTICAL
+        } else {
+            Gravity.END or Gravity.CENTER_VERTICAL
+        }
+        if (qsCarrierGroup.gravity != targetCarrierGravity) {
+            qsCarrierGroup.gravity = targetCarrierGravity
+        }
         if (invQs) {
-            val topClockAlpha = if (largeScreenActive) {
+            val hideTopClock = largeScreenActive ||
+                customizing ||
+                (InvStyleHelper.isInvExpandedHeaderVisible() && !InvStyleHelper.isInvEditMode())
+            val clampedQs = qsExpandedFraction.coerceIn(0f, 1f)
+            val topClockAlpha = if (hideTopClock) {
                 0f
             } else {
-                (1f - qsExpandedFraction * 2.2f).coerceIn(0f, 1f)
+                (1f - clampedQs * 8f).coerceIn(0f, 1f)
             }
             clock.alpha = topClockAlpha
             date.alpha = topClockAlpha
@@ -577,7 +674,67 @@ constructor(
             if (date.visibility != topHeaderVisibility) {
                 date.visibility = topHeaderVisibility
             }
+
+            if (cosExpanded) {
+                updateCosPreDrawListener(visible)
+                val cosRowT = ((clampedQs - 0.14f) / 0.50f).coerceIn(0f, 1f)
+                syncCosHeaderPosition(clampedQs)
+                if (qsVisible && shadeExpandedFraction >= 0f) {
+                    header.alpha = ShadeInterpolation.getContentAlpha(shadeExpandedFraction)
+                }
+                qsCarrierGroup.alpha = cosRowT
+                val carrierVis = if (cosRowT <= 0.02f) View.INVISIBLE else View.VISIBLE
+                if (qsCarrierGroup.visibility != carrierVis) {
+                    qsCarrierGroup.visibility = carrierVis
+                }
+                val invConfig = com.android.systemui.qs.inv.InvPanelConfig(context)
+                val targetSidePad = if (invConfig.compactStyle) invConfig.computeSidePaddingPx() else 0
+                val baseSidePad = maxOf(sbPaddingLeft, header.paddingStart)
+                val extraSidePad = (targetSidePad - baseSidePad).coerceAtLeast(0)
+                val shiftPxRef = (resources.getDimensionPixelSize(R.dimen.inv_header_normal_padding_top) +
+                    resources.getDimensionPixelSize(R.dimen.inv_qs_header_button_size)).toFloat().coerceAtLeast(1f)
+                val dockT = if (qsScrollY > 0) {
+                    (header.translationY / shiftPxRef).coerceIn(0f, 1f)
+                } else {
+                    1f
+                }
+                val sideShift = extraSidePad * cosRowT * dockT
+                val rtlSign = if (header.isLayoutRtl) -1f else 1f
+                qsCarrierGroup.translationX = rtlSign * sideShift
+                iconContainer.translationX = -rtlSign * sideShift
+                batteryIcon.translationX = -rtlSign * sideShift
+            } else {
+                updateCosPreDrawListener(false)
+                if (qsCarrierGroup.translationX != 0f) qsCarrierGroup.translationX = 0f
+                if (iconContainer.translationX != 0f) iconContainer.translationX = 0f
+                if (batteryIcon.translationX != 0f) batteryIcon.translationX = 0f
+                if (header.translationY != 0f) {
+                    header.translationY = 0f
+                }
+                if (header.clipBounds != null) {
+                    header.clipBounds = null
+                }
+                if (qsVisible && shadeExpandedFraction >= 0f) {
+                    header.alpha = ShadeInterpolation.getContentAlpha(shadeExpandedFraction)
+                }
+                if (qsCarrierGroup.alpha != 0f) {
+                    qsCarrierGroup.alpha = 0f
+                }
+                if (qsCarrierGroup.visibility != View.INVISIBLE) {
+                    qsCarrierGroup.visibility = View.INVISIBLE
+                }
+            }
         } else {
+            updateCosPreDrawListener(false)
+            if (qsCarrierGroup.translationX != 0f) qsCarrierGroup.translationX = 0f
+            if (iconContainer.translationX != 0f) iconContainer.translationX = 0f
+            if (batteryIcon.translationX != 0f) batteryIcon.translationX = 0f
+            if (header.translationY != 0f) {
+                header.translationY = 0f
+            }
+            if (header.clipBounds != null) {
+                header.clipBounds = null
+            }
             clock.alpha = 1f
             date.alpha = 1f
             if (clock.visibility != View.VISIBLE) {
@@ -588,6 +745,79 @@ constructor(
             }
         }
         setBatteryClickable(qsExpandedFraction == 1f || !privacyChipVisible)
+    }
+
+    private fun updateCosPreDrawListener(shouldAttach: Boolean) {
+        if (shouldAttach == cosPreDrawRegistered) return
+        val vto = header.viewTreeObserver
+        if (!vto.isAlive) return
+        if (shouldAttach) {
+            vto.addOnPreDrawListener(cosPreDrawListener)
+            cosPreDrawRegistered = true
+        } else {
+            vto.removeOnPreDrawListener(cosPreDrawListener)
+            cosPreDrawRegistered = false
+        }
+    }
+
+    private fun syncCosHeaderPosition(clampedQs: Float) {
+        val cosRowT = ((clampedQs - 0.14f) / 0.50f).coerceIn(0f, 1f)
+        val sbH = maxOf(
+            SystemBarUtils.getStatusBarHeight(context),
+            (24f * resources.displayMetrics.density).toInt()
+        )
+        val cosTopPad = sbH + resources.getDimensionPixelSize(R.dimen.inv_header_normal_padding_top)
+        val headerParent = header.parent as? View
+        val headerNormal = InvStyleHelper.getInvHeaderNormalView()
+        val anchorBtn = InvStyleHelper.getInvHeaderAnchorBtn()
+            ?.takeIf { it.visibility != View.GONE && it.height > 0 }
+            ?: headerNormal
+        val scrollView = InvStyleHelper.getInvScrollView() as? com.android.systemui.qs.NonInterceptingScrollView
+
+        val rowCenterInHeader = if (qsCarrierGroup.height > 0) {
+            qsCarrierGroup.top + qsCarrierGroup.height * 0.5f
+        } else {
+            header.paddingTop +
+                resources.getDimensionPixelSize(R.dimen.large_screen_shade_header_min_height) * 0.5f
+        }
+        val minDockedY = (sbH * 0.48f) - rowCenterInHeader
+        val targetY: Float
+        if (headerParent != null && headerParent.isAttachedToWindow &&
+            headerNormal != null && headerNormal.isAttachedToWindow &&
+            anchorBtn != null && anchorBtn.isAttachedToWindow && anchorBtn.height > 0
+        ) {
+            headerParent.getLocationInWindow(tmpParentLoc)
+            anchorBtn.getLocationInWindow(tmpAnchorLoc)
+            val scaleY = headerNormal.scaleY.takeIf { it.isFinite() && it > 0.1f } ?: 1f
+            val anchorBottomWinY = tmpAnchorLoc[1] + anchorBtn.height * scaleY
+            var stretchDeltaY = 0f
+            if (scrollView != null && scrollView.isAttachedToWindow && scrollView.height > 0) {
+                scrollView.getLocationInWindow(tmpSvLoc)
+                val stretchOriginWinY = tmpSvLoc[1] + scrollView.paddingTop
+                val anchorInViewport = anchorBottomWinY - stretchOriginWinY
+                stretchDeltaY = scrollView.getStretchTranslationY(anchorInViewport)
+            }
+            val gapCenterInParent =
+                (anchorBottomWinY - tmpParentLoc[1]) +
+                    stretchDeltaY +
+                    (headerNormal.paddingBottom * scaleY * 0.5f)
+            val expandedHeaderY = gapCenterInParent - rowCenterInHeader
+            val boundedY = if (qsScrollY > 0) maxOf(minDockedY, expandedHeaderY) else expandedHeaderY
+            targetY = cosRowT * boundedY
+        } else {
+            val shiftPx = (cosTopPad -
+                resources.getDimensionPixelSize(R.dimen.inv_shade_header_top_padding) +
+                resources.getDimensionPixelSize(R.dimen.inv_qs_header_button_size)).toFloat()
+            val scrollOffset = qsScrollY.coerceAtLeast(0).toFloat()
+            targetY = maxOf(minDockedY, cosRowT * shiftPx - scrollOffset)
+        }
+
+        if (kotlin.math.abs(header.translationY - targetY) > 0.1f) {
+            header.translationY = targetY
+        }
+        if (header.clipBounds != null) {
+            header.clipBounds = null
+        }
     }
 
     private fun logInstantEvent(message: String) {
@@ -620,6 +850,12 @@ constructor(
         header.setPadding(padding, header.paddingTop, padding, header.paddingBottom)
         updateQQSPaddings()
 
+        updateHeaderInkColors()
+        qsBatteryModeController.updateResources()
+        updateQsBatteryStyle()
+    }
+
+    private fun updateHeaderInkColors() {
         val fillColor = Utils.getColorAttrDefaultColor(context, android.R.attr.textColorPrimary)
         iconManager.setTint(fillColor)
         val textColor = Utils.getColorAttrDefaultColor(context, android.R.attr.textColorPrimary)
@@ -636,8 +872,6 @@ constructor(
             qsCarrierGroup.updateColors(textColorPrimary, colorStateList)
             batteryIcon.updateColors(textColorPrimary, textColorSecondary, textColorPrimary)
         }
-        qsBatteryModeController.updateResources()
-        updateQsBatteryStyle()
     }
 
     private fun updateQQSPaddings() {

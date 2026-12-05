@@ -54,6 +54,8 @@ import com.android.systemui.animation.DialogLaunchAnimator;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.plugins.ActivityStarter;
+import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.statusbar.phone.SystemUIDialog;
 import com.android.systemui.statusbar.policy.BluetoothController;
 
@@ -146,6 +148,7 @@ public class BluetoothDialog extends SystemUIDialog implements Window.Callback {
         mBluetoothDialogSubTitle = mDialogView.requireViewById(R.id.bluetooth_dialog_subtitle);
         mProgressBar = mDialogView.requireViewById(R.id.bluetooth_progress);
         mDivider = mDialogView.requireViewById(R.id.divider);
+        InvStyleHelper.applyDialogDivider(mContext, mDivider);
         mBluetoothToggle = mDialogView.requireViewById(R.id.bluetooth_toggle);
         mBluetoothToggleText = mDialogView.requireViewById(R.id.bluetooth_toggle_title);
         mBluetoothRecyclerView = mDialogView.requireViewById(R.id.bluetooth_list_layout);
@@ -271,6 +274,14 @@ public class BluetoothDialog extends SystemUIDialog implements Window.Callback {
         mAdapter.setActiveDevice(activeDevice);
         mSeeAllLayout.setVisibility(devices.size() > MAX_DEVICES_COUNT ? View.VISIBLE : View.GONE);
         updateTurnOnLayout(activeDevice == null);
+    }
+
+    @Override
+    protected int getWidth() {
+        if (TileUtils.isInvQsEnabled(mContext)) {
+            return Math.round(316f * mContext.getResources().getDisplayMetrics().density);
+        }
+        return super.getWidth();
     }
 
     private void updateTurnOnLayout(boolean showBackground) {

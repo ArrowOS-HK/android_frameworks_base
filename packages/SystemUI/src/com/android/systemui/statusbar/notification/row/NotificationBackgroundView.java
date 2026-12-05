@@ -18,7 +18,9 @@ package com.android.systemui.statusbar.notification.row;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -28,8 +30,12 @@ import android.util.AttributeSet;
 import android.view.View;
 
 import com.android.internal.util.ArrayUtils;
+import com.android.settingslib.Utils;
 import com.android.systemui.Dumpable;
 import com.android.systemui.R;
+import com.android.systemui.common.ui.drawable.CosTileBorderDrawable;
+import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvStyleHelper;
 
 import java.io.PrintWriter;
 import java.util.Arrays;
@@ -54,6 +60,7 @@ public class NotificationBackgroundView extends View implements Dumpable {
     private int mExpandAnimationHeight = -1;
     private int mDrawableAlpha = 255;
     private boolean mIsPressedAllowed;
+    private CosTileBorderDrawable mCosBorder;
 
     public NotificationBackgroundView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -97,7 +104,23 @@ public class NotificationBackgroundView extends View implements Dumpable {
             }
             drawable.setBounds(left, top, right, bottom);
             drawable.draw(canvas);
+            if (isCosGlassActive() && mBottomAmountClips && mTintColor == 0) {
+                final float density = getResources().getDisplayMetrics().density;
+                if (mCosBorder == null) {
+                    mCosBorder = new CosTileBorderDrawable(density);
+                }
+                mCosBorder.setDensity(density);
+                mCosBorder.setLightMode(!InvStyleHelper.isNightMode(mContext));
+                mCosBorder.setCornerRadii(mCornerRadii);
+                mCosBorder.setAlpha(mExpandAnimationRunning ? 255 : mDrawableAlpha);
+                mCosBorder.setBounds(left, top, right, bottom);
+                mCosBorder.draw(canvas);
+            }
         }
+    }
+
+    private boolean isCosGlassActive() {
+        return InvStyleHelper.isGlassBlurActive(mContext) && TileUtils.isInvQsEnabled(mContext);
     }
 
     @Override
@@ -145,10 +168,25 @@ public class NotificationBackgroundView extends View implements Dumpable {
     }
 
     public void setTint(int tintColor) {
-        if (tintColor != 0) {
-            mBackground.setColorFilter(tintColor, PorterDuff.Mode.SRC_ATOP);
-        } else {
-            mBackground.clearColorFilter();
+        if (mBackground != null) {
+            if (tintColor != 0) {
+                mBackground.setColorFilter(tintColor, PorterDuff.Mode.SRC_ATOP);
+            } else {
+                mBackground.clearColorFilter();
+            }
+            if (mBackground instanceof LayerDrawable
+                    && ((LayerDrawable) mBackground).getNumberOfLayers() > 0) {
+                Drawable base = ((LayerDrawable) mBackground).getDrawable(0);
+                if (base instanceof GradientDrawable) {
+                    if (tintColor == 0 && isCosGlassActive()) {
+                        boolean night = InvStyleHelper.isNightMode(mContext);
+                        ((GradientDrawable) base).setColor(night ? 0x6B1C1E26 : 0xCCFFFFFF);
+                    } else if (tintColor == 0) {
+                        ((GradientDrawable) base).setColor(Utils.getColorAttrDefaultColor(
+                                mContext, com.android.internal.R.attr.colorSurface));
+                    }
+                }
+            }
         }
         mTintColor = tintColor;
         invalidate();

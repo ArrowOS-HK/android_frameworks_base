@@ -32,6 +32,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.dump.DumpManager
 import java.io.PrintWriter
+import java.lang.ref.WeakReference
 import javax.inject.Inject
 
 @SysUISingleton
@@ -44,6 +45,8 @@ open class BlurUtils @Inject constructor(
     val maxBlurRadius = resources.getDimensionPixelSize(R.dimen.max_window_blur_radius)
 
     private var lastAppliedBlur = 0
+    private var lastAppliedOpaque = false
+    private var lastViewRootRef: WeakReference<ViewRootImpl>? = null
 
     init {
         dumpManager.registerDumpable(javaClass.name, this)
@@ -81,6 +84,9 @@ open class BlurUtils @Inject constructor(
         if (viewRootImpl == null || !viewRootImpl.surfaceControl.isValid) {
             return
         }
+        if (lastViewRootRef?.get() === viewRootImpl && lastAppliedBlur == radius && lastAppliedOpaque == opaque) {
+            return
+        }
         createTransaction().use {
             if (supportsBlursOnWindows()) {
                 it.setBackgroundBlurRadius(viewRootImpl.surfaceControl, radius)
@@ -93,6 +99,8 @@ open class BlurUtils @Inject constructor(
                 lastAppliedBlur = radius
             }
             it.setOpaque(viewRootImpl.surfaceControl, opaque)
+            lastAppliedOpaque = opaque
+            lastViewRootRef = WeakReference(viewRootImpl)
             it.apply()
         }
     }

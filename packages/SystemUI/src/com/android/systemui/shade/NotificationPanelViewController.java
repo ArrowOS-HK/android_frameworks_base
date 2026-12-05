@@ -175,6 +175,7 @@ import com.android.systemui.plugins.FalsingManager.FalsingTapListener;
 import com.android.systemui.plugins.qs.QS;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.plugins.statusbar.StatusBarStateController.StateListener;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.settings.UserTracker;
 import com.android.systemui.shade.transition.ShadeTransitionController;
 import com.android.systemui.shared.system.QuickStepContract;
@@ -2393,6 +2394,9 @@ public final class NotificationPanelViewController implements Dumpable {
 
     @VisibleForTesting
     boolean canCollapsePanelOnTouch() {
+        if (InvStyleHelper.isInvEditMode()) {
+            return false;
+        }
         if (!mQsController.getExpanded() && mBarState == KEYGUARD) {
             return true;
         }

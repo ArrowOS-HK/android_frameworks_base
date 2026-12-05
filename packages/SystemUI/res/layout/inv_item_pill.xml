@@ -16,11 +16,24 @@
         android:layout_width="fill_parent"
         android:layout_height="fill_parent"
         android:stateListAnimator="@null">
-        <ImageView
-            android:id="@+id/pill_icon"
+        <FrameLayout
+            android:id="@+id/pill_icon_chip"
             android:layout_width="22.0dip"
-            android:layout_height="22.0dip"
-            android:tint="@color/inv_icon_primary" />
+            android:layout_height="22.0dip">
+            <ImageView
+                android:layout_gravity="center"
+                android:id="@+id/pill_icon"
+                android:layout_width="fill_parent"
+                android:layout_height="fill_parent"
+                android:tint="@color/inv_icon_primary" />
+            <com.airbnb.lottie.LottieAnimationView
+                android:layout_gravity="center"
+                android:id="@+id/pill_lottie"
+                android:visibility="gone"
+                android:layout_width="fill_parent"
+                android:layout_height="fill_parent"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
         <View
             android:id="@+id/pill_divider"
             android:background="@color/inv_component_outline"
@@ -42,21 +55,22 @@
                 android:id="@+id/pill_label"
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
-                android:maxLines="2"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:includeFontPadding="false"
                 android:fontFamily="google-sans-medium" />
-            <com.android.systemui.qs.inv.InvMarqueeTextView
+            <TextView
                 android:textSize="12.0sp"
                 android:textColor="@color/inv_text_secondary"
-                android:ellipsize="marquee"
+                android:ellipsize="end"
                 android:id="@+id/pill_summary"
-                android:focusable="false"
-                android:focusableInTouchMode="false"
                 android:visibility="gone"
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
-                android:scrollHorizontally="true"
+                android:layout_marginTop="2.0dip"
+                android:maxLines="1"
                 android:singleLine="true"
-                android:marqueeRepeatLimit="marquee_forever"
+                android:includeFontPadding="false"
                 android:fontFamily="google-sans" />
         </LinearLayout>
     </LinearLayout>

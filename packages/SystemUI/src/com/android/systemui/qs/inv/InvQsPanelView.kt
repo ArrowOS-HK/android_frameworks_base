@@ -29,6 +29,7 @@ import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -48,6 +49,7 @@ import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.qs.QSHost
 import com.android.systemui.qs.TileUtils
 import com.android.systemui.statusbar.policy.ConfigurationController
+import com.android.systemui.util.LargeScreenUtils
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -73,29 +75,43 @@ class InvQsPanelView @JvmOverloads constructor(
 
     private val catalogLoader = InvTileCatalogLoader(context)
     private var settingsSheet: InvPanelSettingsSheet? = null
+    private val blurPrefListener = Runnable {
+        if (isAttachedToWindow) {
+            applyThemeColors()
+            rebuildPanel()
+        }
+    }
     private var qsHost: QSHost? = null
     private var isEditMode = false
+    private var editingQqsTab = false
     private var blockVisibilityChanges = false
     private var isListening = false
     private var pendingHostSyncTarget: List<String>? = null
     private var lastExpansion = 0f
     private var lastBuiltCols = 0
+    private var lastBuiltWidth = 0
     private var customObserverRegistered = false
 
     private val headerNormal: View
     private val headerEdit: View
-    private val txtEditHint: View
+    private val editModeTabs: View
+    private val btnTabQs: TextView
+    private val btnTabQqs: TextView
     private val bodyHost: LinearLayout
     private val controlsColumn: LinearLayout
     private val controlsHost: LinearLayout
     private val unifiedCatalogContainer: LinearLayout
     private val tilesColumn: LinearLayout
+    private val tilesHost: LinearLayout
     private val labelControls: TextView
+    private val controlsHeaderRow: View
     private val labelTiles: TextView
 
     private val btnEdit: ImageButton
     private val btnSettings: LaunchableFrameLayout
     private val btnMore: ImageButton
+    private val invHeaderClockContainer: View?
+    private val invHeaderSpacer: View?
     private val invHeaderClock: View?
     private val invHeaderDate: View?
     private val btnPanelSettings: View
@@ -145,22 +161,30 @@ class InvQsPanelView @JvmOverloads constructor(
 
         headerNormal = findViewById(R.id.header_normal)
         headerEdit = findViewById(R.id.header_edit)
-        txtEditHint = findViewById(R.id.txt_edit_hint)
+        editModeTabs = findViewById(R.id.edit_mode_tabs)
+        btnTabQs = findViewById(R.id.btn_tab_qs)
+        btnTabQqs = findViewById(R.id.btn_tab_qqs)
         bodyHost = findViewById(R.id.body_host)
         controlsColumn = findViewById(R.id.controls_column)
         controlsHost = findViewById(R.id.controls_host)
         unifiedCatalogContainer = findViewById(R.id.unified_catalog_container)
         tilesColumn = findViewById(R.id.tiles_column)
+        tilesHost = findViewById(R.id.tiles_host)
         labelControls = findViewById(R.id.label_controls)
+        controlsHeaderRow = findViewById(R.id.controls_header_row)
         labelTiles = findViewById(R.id.label_tiles)
+        findViewById<View>(R.id.inv_bottom_edit_spacer)?.visibility = View.GONE
 
         tilesColumn.visibility = View.GONE
         labelControls.visibility = View.GONE
+        controlsHeaderRow.visibility = View.GONE
         labelTiles.visibility = View.GONE
 
         btnEdit = findViewById(R.id.btn_edit)
         btnSettings = findViewById(R.id.btn_settings)
         btnMore = findViewById(R.id.btn_more)
+        invHeaderClockContainer = findViewById(R.id.inv_header_clock_container)
+        invHeaderSpacer = findViewById(R.id.inv_header_spacer)
         invHeaderClock = findViewById(R.id.inv_header_clock)
         invHeaderDate = findViewById(R.id.inv_header_date)
         btnPanelSettings = findViewById(R.id.btn_panel_settings)
@@ -170,7 +194,7 @@ class InvQsPanelView @JvmOverloads constructor(
         wireHeaderButtons()
         controlsHost.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val availCols = config.computeAutoColumns(v.width)
-            if (v.width > 0 && availCols != lastBuiltCols) {
+            if (v.width > 0 && (availCols != lastBuiltCols || v.width != lastBuiltWidth)) {
                 v.post { rebuildPanel() }
             }
         }
@@ -211,28 +235,98 @@ class InvQsPanelView @JvmOverloads constructor(
             return
         }
         lastExpansion = clamped
-        if (isEditMode) return
-
-        val inMotion = clamped in 0.001f..0.999f
-        val desiredLayer = if (inMotion) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
-        if (controlsColumn.layerType != desiredLayer) {
-            controlsColumn.setLayerType(desiredLayer, null)
+        if (clamped <= 0.001f && !isEditMode) {
+            controlGrid.resetTilePage()
+        }
+        if (isEditMode) {
+            syncHeaderVisibilitySignal()
+            return
         }
 
-        val headerAlpha = ((clamped - 0.15f) / 0.55f).coerceIn(0f, 1f)
-        headerNormal.alpha = headerAlpha
-        headerNormal.translationY = (1f - headerAlpha) * -10f
+        val miuiAnim = InvStyleHelper.isMiuiAnimationActive(context)
+        if (miuiAnim) {
+            val hRaw = ((clamped - 0.16f) / 0.48f).coerceIn(0f, 1f)
+            val hEased = hRaw * hRaw * (3f - 2f * hRaw)
+            val density = context.resources.displayMetrics.density
+            if (headerNormal.width > 0) {
+                val px = headerNormal.width * 0.5f
+                if (headerNormal.pivotX != px) headerNormal.pivotX = px
+                if (headerNormal.pivotY != 0f) headerNormal.pivotY = 0f
+            }
+            val headerAnimLayer = if (hEased > 0.005f && hEased < 0.995f) {
+                View.LAYER_TYPE_HARDWARE
+            } else {
+                View.LAYER_TYPE_NONE
+            }
+            if (headerNormal.layerType != headerAnimLayer) {
+                headerNormal.setLayerType(headerAnimLayer, null)
+            }
+            val headerVis = if (hEased <= 0.005f) View.INVISIBLE else View.VISIBLE
+            if (headerNormal.visibility != headerVis) {
+                headerNormal.visibility = headerVis
+            }
+            if (headerVis == View.VISIBLE) {
+                headerNormal.alpha = hEased
+                val hScale = 0.965f + 0.035f * hEased
+                headerNormal.scaleX = hScale
+                headerNormal.scaleY = hScale
+                headerNormal.translationY = (1f - hEased) * -10f * density
+            }
 
-        val controlsAlpha = ((clamped - 0.08f) / 0.52f).coerceIn(0f, 1f)
-        controlsColumn.alpha = controlsAlpha
-        controlsColumn.translationY = (1f - controlsAlpha) * -14f
+            if (controlsColumn.layerType != View.LAYER_TYPE_NONE) {
+                controlsColumn.setLayerType(View.LAYER_TYPE_NONE, null)
+            }
+            if (controlsColumn.alpha != 1f) controlsColumn.alpha = 1f
+            if (controlsColumn.translationY != 0f) controlsColumn.translationY = 0f
+            controlGrid.applyMiuiExpansionMotion(controlsHost, clamped, enabled = true)
+        } else {
+            if (controlsColumn.layerType != View.LAYER_TYPE_NONE) {
+                controlsColumn.setLayerType(View.LAYER_TYPE_NONE, null)
+            }
+
+            val headerAlpha = ((clamped - 0.15f) / 0.55f).coerceIn(0f, 1f)
+            headerNormal.alpha = headerAlpha
+            headerNormal.scaleX = 1f
+            headerNormal.scaleY = 1f
+            headerNormal.translationY = (1f - headerAlpha) * -10f
+
+            val controlsAlpha = ((clamped - 0.08f) / 0.52f).coerceIn(0f, 1f)
+            controlsColumn.alpha = controlsAlpha
+            controlsColumn.translationY = (1f - controlsAlpha) * -14f
+            controlGrid.applyMiuiExpansionMotion(controlsHost, clamped, enabled = false)
+        }
+        syncHeaderVisibilitySignal()
+    }
+
+    private fun syncHeaderVisibilitySignal() {
+        val invEnabled = TileUtils.isInvQsEnabled(context)
+        InvStyleHelper.setInvEditMode(isEditMode)
+        InvStyleHelper.setCosExpandedHeaderActive(invEnabled && config.cosTileBorder)
+        val active = invEnabled &&
+            visibility == View.VISIBLE &&
+            (isEditMode || headerNormal.alpha > 0.02f)
+        InvStyleHelper.setInvExpandedHeaderVisible(active)
+    }
+
+    fun resetTilePage() {
+        controlGrid.resetTilePage()
     }
 
     fun exitEditModeIfNeeded() {
         settingsSheet?.dismiss()
+        controlGrid.resetTilePage()
         if (isEditMode) {
             setEditMode(false)
         }
+    }
+
+    private fun findScrollViewAncestor(): View? {
+        var p: android.view.ViewParent? = parent
+        while (p != null) {
+            if (p is com.android.systemui.qs.NonInterceptingScrollView) return p
+            p = p.parent
+        }
+        return null
     }
 
     override fun setShouldBlockVisibilityChanges(block: Boolean) {
@@ -242,12 +336,16 @@ class InvQsPanelView @JvmOverloads constructor(
     override fun setVisibility(visibility: Int) {
         if (!blockVisibilityChanges) {
             super.setVisibility(visibility)
+            syncHeaderVisibilitySignal()
         }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         configController.addCallback(this)
+        InvStyleHelper.ensureSystemObserver(context)
+        InvStyleHelper.registerBlurListener(blurPrefListener)
+        InvStyleHelper.registerHeaderAnchor(headerNormal, btnEdit, findScrollViewAncestor())
         qsHost?.addCallback(hostCallback)
         registerCustomContentObservers()
         val curCustomImg = Settings.System.getStringForUser(
@@ -266,10 +364,16 @@ class InvQsPanelView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        InvQsBanner.dismiss(this)
+        InvStyleHelper.unregisterHeaderAnchor(headerNormal)
+        InvStyleHelper.setInvExpandedHeaderVisible(false)
+        InvStyleHelper.setInvEditMode(false)
+        InvStyleHelper.setCosExpandedHeaderActive(false)
         catalogLoader.cancel()
         settingsSheet?.dismiss()
         setListening(false)
         qsHost?.removeCallback(hostCallback)
+        InvStyleHelper.unregisterBlurListener(blurPrefListener)
         configController.removeCallback(this)
         if (customObserverRegistered) {
             try {
@@ -285,7 +389,7 @@ class InvQsPanelView @JvmOverloads constructor(
         super.onSizeChanged(w, h, oldw, oldh)
         if (w > 0 && w != oldw) {
             val availCols = config.computeAutoColumns(controlsHost.width)
-            if (availCols != lastBuiltCols) {
+            if (availCols != lastBuiltCols || controlsHost.width != lastBuiltWidth) {
                 post { rebuildPanel() }
             }
         }
@@ -310,33 +414,125 @@ class InvQsPanelView @JvmOverloads constructor(
     }
 
     private fun applyThemeColors() {
-        (invHeaderClock as? TextView)?.setTextColor(
-            ContextCompat.getColor(context, R.color.inv_text_primary)
-        )
+        val dm = resources.displayMetrics
+        val shortSide = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
+        val glass = config.qsGlassBlur
+        val cosBorder = config.cosTileBorder
+        val primaryTextInt = ContextCompat.getColor(context, R.color.inv_text_primary)
         val secondaryText = ContextCompat.getColor(context, R.color.inv_text_secondary)
-        (invHeaderDate as? TextView)?.setTextColor(secondaryText)
-        (txtEditHint as? TextView)?.setTextColor(secondaryText)
+        (invHeaderClock as? TextView)?.apply {
+            setTextColor(primaryTextInt)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(24.dp().toFloat(), shortSide * 0.060f))
+        }
+        (invHeaderDate as? TextView)?.apply {
+            setTextColor(secondaryText)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(13f * dm.density, shortSide * 0.032f))
+        }
 
         val primaryIcon = ColorStateList.valueOf(
             ContextCompat.getColor(context, R.color.inv_icon_primary)
         )
-        btnEdit.setBackgroundResource(R.drawable.inv_bg_header_btn)
+        invHeaderClockContainer?.visibility = if (cosBorder) View.GONE else View.VISIBLE
+        invHeaderSpacer?.visibility = if (cosBorder) View.VISIBLE else View.GONE
+        btnMore.visibility = if (cosBorder) View.GONE else View.VISIBLE
+
+        val editPad = if (cosBorder) 10.dp() else 9.dp()
+        btnEdit.setPadding(editPad, editPad, editPad, editPad)
+        (btnEdit.layoutParams as? ViewGroup.MarginLayoutParams)?.let { elp ->
+            val endMargin = if (cosBorder) 0 else 8.dp()
+            if (elp.marginEnd != endMargin) {
+                elp.marginEnd = endMargin
+                btnEdit.layoutParams = elp
+            }
+        }
+        val settingsPad = if (cosBorder) 6.dp() else 9.dp()
+        btnSettings.setPadding(settingsPad, settingsPad, settingsPad, settingsPad)
+        (btnSettings.layoutParams as? ViewGroup.MarginLayoutParams)?.let { slp ->
+            val endMargin = if (cosBorder) 0 else 8.dp()
+            if (slp.marginEnd != endMargin) {
+                slp.marginEnd = endMargin
+                btnSettings.layoutParams = slp
+            }
+        }
+
+        val headerColors = InvStyleHelper.resolveTileSurfaceColors(context, config, active = false)
+        listOf<View>(btnEdit, btnMore, btnReset, btnSettings).forEach { btn ->
+            if (glass || cosBorder) {
+                btn.background = InvStyleHelper.buildTileDrawable(context, headerColors, -1f, 0)
+            } else {
+                btn.setBackgroundResource(R.drawable.inv_bg_header_btn)
+            }
+            InvStyleHelper.applyCosBorder(btn, cosBorder, -1f)
+        }
         btnEdit.imageTintList = primaryIcon
-        btnMore.setBackgroundResource(R.drawable.inv_bg_header_btn)
         btnMore.imageTintList = primaryIcon
-        btnReset.setBackgroundResource(R.drawable.inv_bg_header_btn)
         (btnReset as? ImageView)?.imageTintList = primaryIcon
 
-        btnSettings.setBackgroundResource(R.drawable.inv_bg_header_btn)
         for (i in 0 until btnSettings.childCount) {
             (btnSettings.getChildAt(i) as? ImageView)?.imageTintList = primaryIcon
         }
 
         val onAccent = ContextCompat.getColor(context, R.color.inv_icon_on_accent)
-        btnPanelSettings.setBackgroundResource(R.drawable.inv_bg_btn_secondary_pill)
-        (btnPanelSettings as? TextView)?.setTextColor(onAccent)
-        btnDone.setBackgroundResource(R.drawable.inv_bg_btn_done)
-        (btnDone as? TextView)?.setTextColor(onAccent)
+        if (cosBorder) {
+            val doneColors = InvStyleHelper.resolveColorOsTileColors(context, active = true, isWide = false)
+            btnPanelSettings.background = InvStyleHelper.buildTileDrawable(context, headerColors, -1f, 0)
+            (btnPanelSettings as? TextView)?.setTextColor(primaryTextInt)
+            InvStyleHelper.applyCosBorder(btnPanelSettings, true, -1f)
+
+            btnDone.background = InvStyleHelper.buildTileDrawable(context, doneColors, -1f, 0)
+            (btnDone as? TextView)?.setTextColor(doneColors.iconColor)
+            InvStyleHelper.applyCosBorder(btnDone, true, -1f)
+        } else {
+            btnPanelSettings.setBackgroundResource(R.drawable.inv_bg_btn_secondary_pill)
+            (btnPanelSettings as? TextView)?.setTextColor(onAccent)
+            InvStyleHelper.applyCosBorder(btnPanelSettings, false, -1f)
+
+            btnDone.setBackgroundResource(R.drawable.inv_bg_btn_done)
+            (btnDone as? TextView)?.setTextColor(onAccent)
+            InvStyleHelper.applyCosBorder(btnDone, false, -1f)
+        }
+        refreshEditTabUi()
+        applyResponsiveOrientation()
+        syncHeaderVisibilitySignal()
+    }
+
+    private fun refreshEditTabUi() {
+        val density = resources.displayMetrics.density
+        val cosBorder = config.cosTileBorder
+        val headerColors = if (cosBorder) {
+            InvStyleHelper.resolveTileSurfaceColors(context, config, active = false)
+        } else {
+            null
+        }
+        val activeCosColors = if (cosBorder) {
+            InvStyleHelper.resolveColorOsTileColors(context, active = true, isWide = false)
+        } else {
+            null
+        }
+        val accentBg = activeCosColors?.fillStart ?: ContextCompat.getColor(context, R.color.inv_tile_bg_on)
+        val offBg = headerColors?.fillStart ?: ContextCompat.getColor(context, R.color.inv_tile_bg_off)
+        val onAccent = activeCosColors?.iconColor ?: ContextCompat.getColor(context, R.color.inv_text_on_accent)
+        val primaryText = ContextCompat.getColor(context, R.color.inv_text_primary)
+        val secondaryText = ContextCompat.getColor(context, R.color.inv_text_secondary)
+        editModeTabs.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            setColor(offBg)
+            cornerRadius = 19f * density
+        }
+        InvStyleHelper.applyCosBorder(editModeTabs, cosBorder, 19f * density)
+        fun styleSeg(view: TextView, selected: Boolean, radiusDp: Float) {
+            view.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                setColor(if (selected) accentBg else 0x00000000)
+                cornerRadius = radiusDp * density
+            }
+            InvStyleHelper.applyCosBorder(view, cosBorder && selected, radiusDp * density)
+            view.setTextColor(if (selected) onAccent else secondaryText)
+        }
+        styleSeg(btnTabQs, !editingQqsTab, 16f)
+        styleSeg(btnTabQqs, editingQqsTab, 16f)
+        labelControls.setTextColor(primaryText)
+        labelTiles.setTextColor(primaryText)
     }
 
     private fun registerCustomContentObservers() {
@@ -361,13 +557,45 @@ class InvQsPanelView @JvmOverloads constructor(
 
     private fun wireHeaderButtons() {
         btnEdit.setOnClickListener { setEditMode(true) }
+        btnEdit.setOnLongClickListener {
+            if (isAttachedToWindow) {
+                val sheet = settingsSheet ?: InvPanelSettingsSheet(context, config) {
+                    syncUnifiedToHost()
+                    applyThemeColors()
+                    rebuildPanel()
+                }.also { settingsSheet = it }
+                sheet.show()
+            }
+            true
+        }
         btnDone.setOnClickListener { setEditMode(false) }
+        btnTabQs.setOnClickListener {
+            if (editingQqsTab) {
+                editingQqsTab = false
+                refreshEditTabUi()
+                rebuildPanel()
+            }
+        }
+        btnTabQqs.setOnClickListener {
+            if (!editingQqsTab) {
+                editingQqsTab = true
+                refreshEditTabUi()
+                rebuildPanel()
+            }
+        }
 
         btnSettings.setOnClickListener {
             val controller = ActivityLaunchAnimator.Controller.fromView(btnSettings)
             activityStarter.postStartActivityDismissingKeyguard(
                 Intent(Settings.ACTION_SETTINGS), 0, controller
             )
+        }
+        btnSettings.setOnLongClickListener {
+            try {
+                WindowManagerGlobal.getWindowManagerService().showGlobalActions()
+            } catch (_: Throwable) {
+            }
+            true
         }
 
         btnMore.setOnClickListener {
@@ -396,6 +624,7 @@ class InvQsPanelView @JvmOverloads constructor(
             if (!isAttachedToWindow) return@setOnClickListener
             val sheet = settingsSheet ?: InvPanelSettingsSheet(context, config) {
                 syncUnifiedToHost()
+                applyThemeColors()
                 rebuildPanel()
             }.also { settingsSheet = it }
             sheet.show()
@@ -408,19 +637,29 @@ class InvQsPanelView @JvmOverloads constructor(
                 .filter { it.isNotEmpty() }
             config.resetDefaults(defaultSpecs)
             syncUnifiedToHost()
+            applyThemeColors()
             rebuildPanel()
         }
     }
 
     private fun setEditMode(editing: Boolean) {
         isEditMode = editing
+        if (!editing) {
+            editingQqsTab = false
+        }
         headerNormal.visibility = if (editing) View.GONE else View.VISIBLE
         headerEdit.visibility = if (editing) View.VISIBLE else View.GONE
-        txtEditHint.visibility = if (editing) View.VISIBLE else View.GONE
-        labelControls.visibility = View.GONE
-        labelTiles.visibility = View.GONE
+        editModeTabs.visibility = if (editing) View.VISIBLE else View.GONE
+        labelControls.visibility = if (editing) View.VISIBLE else View.GONE
+        labelTiles.visibility = if (editing && !editingQqsTab) View.VISIBLE else View.GONE
+        tilesColumn.visibility = if (editing && !editingQqsTab) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.inv_bottom_edit_spacer)?.visibility = if (editing) View.VISIBLE else View.GONE
+        refreshEditTabUi()
 
         if (editing) {
+            if (headerNormal.layerType != View.LAYER_TYPE_NONE) {
+                headerNormal.setLayerType(View.LAYER_TYPE_NONE, null)
+            }
             controlsColumn.alpha = 1f
             controlsColumn.translationY = 0f
             controlsColumn.scaleX = 1f
@@ -428,6 +667,7 @@ class InvQsPanelView @JvmOverloads constructor(
         } else {
             onNativeQsExpansion(lastExpansion)
         }
+        syncHeaderVisibilitySignal()
         rebuildPanel()
     }
 
@@ -439,6 +679,30 @@ class InvQsPanelView @JvmOverloads constructor(
         ctrlLp.weight = 0f
         ctrlLp.marginEnd = 0
         controlsColumn.layoutParams = ctrlLp
+        val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val cosBorder = config.cosTileBorder
+        val cosPortraitStatusRow = cosBorder && !isLand &&
+            !LargeScreenUtils.shouldUseLargeScreenShadeHeader(resources)
+        val headerPadBot = when {
+            cosPortraitStatusRow -> 42.dp()
+            isLand -> 4.dp()
+            else -> 8.dp()
+        }
+        if (headerNormal.paddingBottom != headerPadBot) {
+            headerNormal.setPadding(
+                headerNormal.paddingLeft, headerNormal.paddingTop,
+                headerNormal.paddingRight, headerPadBot
+            )
+        }
+        (headerEdit.layoutParams as? ViewGroup.MarginLayoutParams)?.let { hlp ->
+            val targetTop = if (isLand) 4.dp() else resources.getDimensionPixelSize(R.dimen.inv_edit_header_margin_top)
+            val editBot = if (isLand) 4.dp() else 8.dp()
+            if (hlp.topMargin != targetTop || hlp.bottomMargin != editBot) {
+                hlp.topMargin = targetTop
+                hlp.bottomMargin = editBot
+                headerEdit.layoutParams = hlp
+            }
+        }
     }
 
     private fun syncUnifiedToHost() {
@@ -452,13 +716,81 @@ class InvQsPanelView @JvmOverloads constructor(
 
     private fun rebuildPanel() {
         catalogLoader.cancel()
+        val sidePadPx = config.computeSidePaddingPx()
+        (layoutParams as? ViewGroup.MarginLayoutParams)?.let { mlp ->
+            if (mlp.marginStart != sidePadPx || mlp.marginEnd != sidePadPx) {
+                mlp.marginStart = sidePadPx
+                mlp.marginEnd = sidePadPx
+                layoutParams = mlp
+            }
+        }
         val cols = config.computeAutoColumns(controlsHost.width)
         lastBuiltCols = cols
+        lastBuiltWidth = controlsHost.width
 
-        controlGrid.rebuild(controlsHost, isEditMode) {
-            syncUnifiedToHost()
-            rebuildPanel()
+        val editQqs = isEditMode && editingQqsTab
+        if (isEditMode) {
+            labelControls.text = if (editQqs) "Quick QS" else "Pinned"
+            labelTiles.text = "Quick Tiles"
+            controlsHeaderRow.visibility = View.VISIBLE
+            labelControls.visibility = View.VISIBLE
+            tilesColumn.visibility = if (editQqs) View.GONE else View.VISIBLE
+            labelTiles.visibility = if (editQqs) View.GONE else View.VISIBLE
+        } else {
+            controlsHeaderRow.visibility = View.GONE
+            labelControls.visibility = View.GONE
+            tilesColumn.visibility = View.GONE
+            labelTiles.visibility = View.GONE
         }
+
+        if (editQqs) {
+            tilesHost.removeAllViews()
+            controlGrid.rebuild(
+                controlsHost = controlsHost,
+                editMode = true,
+                maxRows = config.qqsControlCount,
+                qqsMode = true,
+                scope = InvGridScope.QQS,
+                clearBindings = true
+            ) {
+                syncUnifiedToHost()
+                rebuildPanel()
+            }
+        } else if (isEditMode) {
+            controlGrid.rebuild(
+                controlsHost = controlsHost,
+                editMode = true,
+                scope = InvGridScope.QS_PINNED,
+                clearBindings = true
+            ) {
+                syncUnifiedToHost()
+                rebuildPanel()
+            }
+            controlGrid.rebuild(
+                controlsHost = tilesHost,
+                editMode = true,
+                scope = InvGridScope.QS_TILES,
+                clearBindings = false
+            ) {
+                syncUnifiedToHost()
+                rebuildPanel()
+            }
+        } else {
+            tilesHost.removeAllViews()
+            controlGrid.rebuild(
+                controlsHost = controlsHost,
+                editMode = false,
+                clearBindings = true
+            ) {
+                syncUnifiedToHost()
+                rebuildPanel()
+            }
+        }
+        controlGrid.applyMiuiExpansionMotion(
+            controlsHost,
+            if (isEditMode) 1f else lastExpansion,
+            enabled = !isEditMode && InvStyleHelper.isMiuiAnimationActive(context)
+        )
 
         if (!isEditMode) {
             unifiedCatalogContainer.removeAllViews()
@@ -469,44 +801,80 @@ class InvQsPanelView @JvmOverloads constructor(
         val host = qsHost
         unifiedCatalogContainer.removeAllViews()
         unifiedCatalogContainer.visibility = View.VISIBLE
-        populateUnifiedCatalog(unifiedCatalogContainer, host, cols)
+        populateUnifiedCatalog(unifiedCatalogContainer, host, cols, editQqs)
     }
 
     private fun populateUnifiedCatalog(
         catalogSection: LinearLayout,
         host: QSHost?,
-        columns: Int
+        columns: Int,
+        targetQqs: Boolean
     ) {
         val gap = resources.getDimensionPixelSize(R.dimen.inv_qs_control_grid_item_spacing)
         val halfGap = gap / 2
         val hostSpecs = host?.tiles?.map { it.tileSpec }.orEmpty()
-        val activeUnified = config.getUnifiedItems(hostSpecs)
+        val activeUnified = if (targetQqs) {
+            config.getScopeItems(InvGridScope.QQS, hostSpecs)
+        } else {
+            (config.getScopeItems(InvGridScope.QS_PINNED, hostSpecs) +
+                config.getScopeItems(InvGridScope.QS_TILES, hostSpecs)).distinct()
+        }
         val activeControls = activeUnified.mapNotNull { InvPanelConfig.parseControlId(it) }.toSet()
         val activeTileSpecs = activeUnified.mapNotNull { InvPanelConfig.parseTileSpec(it) }.toSet()
 
-        val catalogHeader = TextView(context).apply {
-            text = "Tap to add"
-            textSize = 14f
-            setTextColor(ContextCompat.getColor(context, R.color.inv_text_secondary))
-            setPadding(4.dp(), 10.dp(), 4.dp(), 8.dp())
-        }
-        catalogSection.addView(catalogHeader)
+        val density = resources.displayMetrics.density
+        val accentBg = ContextCompat.getColor(context, R.color.inv_tile_bg_on)
+        val offBg = ContextCompat.getColor(context, R.color.inv_tile_bg_off)
+        val onAccent = ContextCompat.getColor(context, R.color.inv_text_on_accent)
+        val primaryText = ContextCompat.getColor(context, R.color.inv_text_primary)
+        val secondaryText = ContextCompat.getColor(context, R.color.inv_text_secondary)
 
-        val catalogGrid = GridLayout(context).apply {
-            columnCount = columns
-            clipChildren = false
-            clipToPadding = false
-            useDefaultMargins = false
+        fun createCategorySection(titleText: String): Pair<LinearLayout, GridLayout> {
+            val wrapper = LinearLayout(context).apply {
+                orientation = VERTICAL
+                clipChildren = false
+                clipToPadding = false
+                layoutParams = LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = 10.dp()
+                }
+            }
+            val headerRow = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(4.dp(), 4.dp(), 4.dp(), 8.dp())
+            }
+            val titleView = TextView(context).apply {
+                text = titleText
+                textSize = 14f
+                typeface = android.graphics.Typeface.create("google-sans-medium", android.graphics.Typeface.NORMAL)
+                setTextColor(primaryText)
+                layoutParams = LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            headerRow.addView(titleView)
+            wrapper.addView(headerRow)
+
+            val grid = GridLayout(context).apply {
+                columnCount = columns
+                clipChildren = false
+                clipToPadding = false
+                useDefaultMargins = false
+            }
+            wrapper.addView(grid)
+            catalogSection.addView(wrapper)
+            return wrapper to grid
         }
-        catalogSection.addView(catalogGrid)
 
         fun appendCatalogItem(
+            targetGrid: GridLayout,
             titleText: String,
             iconRes: Int? = null,
             iconDrawable: android.graphics.drawable.Drawable? = null,
             onAddClick: () -> Unit
         ) {
-            val catalogView = inflater.inflate(R.layout.inv_item_catalog_tile, catalogGrid, false)
+            val catalogView = inflater.inflate(R.layout.inv_item_catalog_tile, targetGrid, false)
             val icon = catalogView.findViewById<ImageView>(R.id.icon)
             val title = catalogView.findViewById<TextView>(R.id.tile_title)
             val btnAdd = catalogView.findViewById<View>(R.id.btn_add)
@@ -531,19 +899,51 @@ class InvQsPanelView @JvmOverloads constructor(
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
                 setMargins(halfGap, halfGap, halfGap, halfGap)
             }
-            catalogGrid.addView(catalogView, lp)
+            targetGrid.addView(catalogView, lp)
+        }
+
+        fun tryAddToken(token: String, destScope: InvGridScope) {
+            if (!config.canPlaceInScope(destScope, token)) {
+                InvQsBanner.show(
+                    this@InvQsPanelView,
+                    config.scopeRejectionMessage(destScope, token),
+                    isError = true
+                )
+                return
+            }
+            if (targetQqs) {
+                val hostTilesBySpec = host?.tiles?.associateBy { it.tileSpec }.orEmpty()
+                val validQqs = config.getScopeItems(InvGridScope.QQS, hostSpecs).filter { t ->
+                    InvPanelConfig.parseControlId(t) != null || hostTilesBySpec.containsKey(InvPanelConfig.parseTileSpec(t))
+                }
+                val candidate = (validQqs + token).distinct()
+                if (!config.fitsInQqsRows(candidate, columns, config.qqsControlCount)) {
+                    InvQsBanner.show(
+                        this@InvQsPanelView,
+                        context.getString(R.string.inv_qs_err_qqs_max_rows_hint, config.qqsControlCount),
+                        isError = true
+                    )
+                    return
+                }
+            }
+            if (config.addScopeItem(destScope, token, hostSpecs)) {
+                syncUnifiedToHost()
+                rebuildPanel()
+            }
         }
 
         val inactiveControls = InvControlId.values().filter { !activeControls.contains(it) }
-        inactiveControls.forEach { ctrlId ->
-            val token = InvPanelConfig.controlToken(ctrlId)
-            appendCatalogItem(
-                titleText = ctrlId.title,
-                iconRes = ctrlId.iconRes
-            ) {
-                if (config.addUnifiedItem(token, hostSpecs)) {
-                    syncUnifiedToHost()
-                    rebuildPanel()
+        if (inactiveControls.isNotEmpty()) {
+            val pinnedDest = if (targetQqs) InvGridScope.QQS else InvGridScope.QS_PINNED
+            val (_, controlsGrid) = createCategorySection("Pinned Controllers")
+            inactiveControls.forEach { ctrlId ->
+                val token = InvPanelConfig.controlToken(ctrlId)
+                appendCatalogItem(
+                    targetGrid = controlsGrid,
+                    titleText = ctrlId.title,
+                    iconRes = ctrlId.iconRes
+                ) {
+                    tryAddToken(token, pinnedDest)
                 }
             }
         }
@@ -555,21 +955,20 @@ class InvQsPanelView @JvmOverloads constructor(
             return
         }
 
-        val statusLabel = TextView(context).apply {
-            text = "Loading available tiles…"
-            textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.inv_text_secondary))
-            setPadding(4.dp(), 6.dp(), 4.dp(), 8.dp())
-        }
-        catalogSection.addView(statusLabel)
+        val tilesDest = if (targetQqs) InvGridScope.QQS else InvGridScope.QS_TILES
+        val (tilesSection, tilesCatalogGrid) = createCategorySection("Quick Tiles")
+        tilesSection.visibility = View.GONE
 
         catalogLoader.loadAvailableTiles(host, activeTileSpecs) { entries ->
-            if (!isEditMode || qsHost == null) return@loadAvailableTiles
-            catalogSection.removeView(statusLabel)
-            if (entries.isEmpty() && inactiveControls.isEmpty()) {
-                catalogSection.visibility = View.GONE
+            if (!isEditMode || qsHost == null || !catalogSection.isAttachedToWindow) return@loadAvailableTiles
+            if (entries.isEmpty()) {
+                tilesSection.visibility = View.GONE
+                if (inactiveControls.isEmpty()) {
+                    catalogSection.visibility = View.GONE
+                }
                 return@loadAvailableTiles
             }
+            tilesSection.visibility = View.VISIBLE
             entries.forEach { entry ->
                 val label = if (!entry.appLabel.isNullOrBlank()) {
                     "${entry.label} (${entry.appLabel})"
@@ -577,14 +976,11 @@ class InvQsPanelView @JvmOverloads constructor(
                     entry.label
                 }
                 appendCatalogItem(
+                    targetGrid = tilesCatalogGrid,
                     titleText = label,
                     iconDrawable = entry.icon
                 ) {
-                    val token = InvPanelConfig.tileToken(entry.spec)
-                    if (config.addUnifiedItem(token, hostSpecs)) {
-                        syncUnifiedToHost()
-                        rebuildPanel()
-                    }
+                    tryAddToken(InvPanelConfig.tileToken(entry.spec), tilesDest)
                 }
             }
         }

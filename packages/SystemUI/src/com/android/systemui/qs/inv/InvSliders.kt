@@ -32,10 +32,12 @@ import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
 import android.util.MathUtils
+import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -72,7 +74,9 @@ class InvSlidersController(private val context: Context) {
         var lastIconTint: Int = 0,
         var lastTitleColor: Int = 0,
         var lastSummaryColor: Int = 0,
-        var lastIconPx: Int = 0
+        var lastIconPx: Int = 0,
+        var activeContentColor: Int = 0,
+        var cosStyle: Boolean = false
     )
 
     private data class BrightnessWrite(val displayId: Int, val linear: Float, val commit: Boolean)
@@ -136,10 +140,16 @@ class InvSlidersController(private val context: Context) {
         bindings.clear()
     }
 
-    fun bindBrightness(view: View, vertical: Boolean, editMode: Boolean = false, square: Boolean = false) {
+    fun bindBrightness(
+        view: View,
+        vertical: Boolean,
+        editMode: Boolean = false,
+        square: Boolean = false,
+        config: InvPanelConfig? = null
+    ) {
         val binding = extractBinding(view, vertical, isBrightness = true) ?: return
         bindings.add(binding)
-        applyCornerStyle(binding, square)
+        applyCornerStyle(binding, square, config)
         cachedAutoBrightness = queryAutoBrightnessEnabled()
         if (editMode) {
             freezeForEdit(binding)
@@ -150,7 +160,10 @@ class InvSlidersController(private val context: Context) {
                 updateFillAndText(binding, fraction)
             }
             binding.icon.isClickable = true
-            binding.icon.setOnClickListener { toggleAutoBrightness() }
+            binding.icon.setOnClickListener { iconView ->
+                iconView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                toggleAutoBrightness()
+            }
             binding.root.setOnLongClickListener {
                 Dependency.get(ActivityStarter::class.java).postStartActivityDismissingKeyguard(
                     Intent(Settings.ACTION_DISPLAY_SETTINGS),
@@ -173,10 +186,16 @@ class InvSlidersController(private val context: Context) {
         updateFillAndText(binding, readBrightnessFraction())
     }
 
-    fun bindVolume(view: View, vertical: Boolean, editMode: Boolean = false, square: Boolean = false) {
+    fun bindVolume(
+        view: View,
+        vertical: Boolean,
+        editMode: Boolean = false,
+        square: Boolean = false,
+        config: InvPanelConfig? = null
+    ) {
         val binding = extractBinding(view, vertical, isBrightness = false) ?: return
         bindings.add(binding)
-        applyCornerStyle(binding, square)
+        applyCornerStyle(binding, square, config)
         if (editMode) {
             freezeForEdit(binding)
         } else {
@@ -209,21 +228,76 @@ class InvSlidersController(private val context: Context) {
         updateFillAndText(binding, readVolumeFraction())
     }
 
-    private fun applyCornerStyle(binding: SliderBinding, square: Boolean) {
-        val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val styleKey = (if (square) 1 else 0) or nightMode
-        if (binding.body.getTag(R.id.slider_body) == styleKey) return
-        binding.body.setTag(R.id.slider_body, styleKey)
-        binding.body.setBackgroundResource(
-            if (square) R.drawable.inv_bg_slider_track_square else R.drawable.inv_bg_slider_track
-        )
-        val fillRes = when {
-            binding.vertical && square -> R.drawable.inv_bg_slider_fill_vertical_square
-            binding.vertical -> R.drawable.inv_bg_slider_fill_vertical
-            square -> R.drawable.inv_bg_slider_fill_square
-            else -> R.drawable.inv_bg_slider_fill
+    private fun applyCornerStyle(
+        binding: SliderBinding,
+        square: Boolean,
+        config: InvPanelConfig? = null
+    ) {
+        val cfg = config ?: InvPanelConfig(context)
+        val sliderStyle = cfg.sliderStyle
+        val cosBorder = cfg.cosTileBorder
+        val showPct = cfg.showSliderPercentage
+
+        if (binding.vertical) {
+            binding.summary?.visibility = if (showPct) View.VISIBLE else View.GONE
         }
-        binding.fill.setBackgroundResource(fillRes)
+
+        binding.cosStyle = cosBorder
+        binding.activeContentColor = when {
+            cosBorder -> if (binding.isBrightness) {
+                0xB3000000.toInt()
+            } else {
+                0xFF0068FF.toInt()
+            }
+            cfg.gradientEnabled -> {
+                val (gStart, gEnd) = InvStyleHelper.resolveGradientPair(context, cfg)
+                InvStyleHelper.pickContrastForeground(gStart, gEnd)
+            }
+            else -> iconOnAccent
+        }
+
+        val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val styleKey = "${square}:${cfg.visualStyleSignature()}:$nightMode"
+        if (binding.body.getTag(R.id.slider_body) == styleKey) {
+            return
+        }
+        binding.body.setTag(R.id.slider_body, styleKey)
+
+        val cornerPx = when {
+            sliderStyle == InvSliderStyle.COLOROS_ROUNDED_FLAT -> InvStyleHelper.dp(context, 18f)
+            sliderStyle == InvSliderStyle.COLOROS_PILL_FLAT -> -1f
+            square -> InvStyleHelper.dp(context, 14f)
+            cfg.tileShape == InvTileShape.ROUNDED_SQUARE -> InvStyleHelper.dp(context, 18f)
+            else -> -1f
+        }
+        val flatCut = sliderStyle == InvSliderStyle.COLOROS_PILL_FLAT ||
+            sliderStyle == InvSliderStyle.COLOROS_ROUNDED_FLAT
+
+        if (cfg.qsGlassBlur || sliderStyle != InvSliderStyle.DEFAULT || cfg.gradientEnabled ||
+            cosBorder || cfg.sliderStrokeStyle || cfg.tileShape == InvTileShape.ROUNDED_SQUARE
+        ) {
+            binding.body.background = InvStyleHelper.buildFlatSliderTrackDrawable(context, cfg, cornerPx)
+            binding.fill.background = InvStyleHelper.buildSliderFillDrawable(
+                context = context,
+                config = cfg,
+                vertical = binding.vertical,
+                cornerRadiusPx = cornerPx,
+                flatCut = flatCut
+            )
+        } else {
+            binding.body.setBackgroundResource(
+                if (square) R.drawable.inv_bg_slider_track_square else R.drawable.inv_bg_slider_track
+            )
+            val fillRes = when {
+                binding.vertical && square -> R.drawable.inv_bg_slider_fill_vertical_square
+                binding.vertical -> R.drawable.inv_bg_slider_fill_vertical
+                square -> R.drawable.inv_bg_slider_fill_square
+                else -> R.drawable.inv_bg_slider_fill
+            }
+            binding.fill.setBackgroundResource(fillRes)
+        }
+
+        InvStyleHelper.applyCosBorder(binding.body, cosBorder, cornerPx)
     }
 
     private fun freezeForEdit(binding: SliderBinding) {
@@ -328,7 +402,6 @@ class InvSlidersController(private val context: Context) {
                     downX = event.x
                     downY = event.y
                     moved = false
-                    binding.body.setLayerType(View.LAYER_TYPE_HARDWARE, null)
                     startFraction = if (binding.isBrightness) {
                         cachedAutoBrightness = queryAutoBrightnessEnabled()
                         readBrightnessFraction()
@@ -356,7 +429,6 @@ class InvSlidersController(private val context: Context) {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.parent?.requestDisallowInterceptTouchEvent(false)
-                    binding.body.setLayerType(View.LAYER_TYPE_NONE, null)
                     val target = if (moved) {
                         val delta = if (binding.vertical) {
                             (downY - event.y) / span.toFloat()
@@ -409,18 +481,37 @@ class InvSlidersController(private val context: Context) {
             binding.summary?.text = "$percent%"
         }
 
+        val onFill = when {
+            binding.cosStyle && binding.isBrightness && clamped >= 0.995f -> 0xFFFF9F0A.toInt()
+            binding.activeContentColor != 0 -> binding.activeContentColor
+            else -> iconOnAccent
+        }
         val iconCovered = if (binding.vertical) clamped >= 0.20f else clamped >= 0.14f
         val textCovered = !binding.vertical && clamped >= 0.36f
-        val iconTint = if (iconCovered) iconOnAccent else iconPrimary
-        val titleColor = if (textCovered) textOnAccent else textPrimary
-        val summaryColor = if (textCovered) textOnAccent else textSecondary
+        val verticalPctCovered = binding.vertical && clamped >= 0.84f
+        val iconTint = when {
+            binding.isBrightness && cachedAutoBrightness -> 0xFFFF9F0A.toInt()
+            iconCovered -> onFill
+            else -> iconPrimary
+        }
+        val titleColor = if (textCovered) onFill else textPrimary
+        val summaryColor = if (textCovered || verticalPctCovered) onFill else textSecondary
 
         val iconRes = if (binding.isBrightness) {
             when {
-                cachedAutoBrightness -> R.drawable.inv_ic_auto_brightness
+                cachedAutoBrightness -> R.drawable.ic_qs_brightness_auto_on_new
+                binding.cosStyle -> R.drawable.ic_coloros_brightness
                 percent >= 70 -> R.drawable.inv_ic_brightness_full
                 percent >= 30 -> R.drawable.inv_ic_brightness_medium
                 else -> R.drawable.inv_ic_brightness_low
+            }
+        } else if (binding.cosStyle) {
+            val headphones = isHeadphonesOutput()
+            when {
+                percent == 0 && headphones -> R.drawable.ic_coloros_volume_headphones_mute
+                headphones -> R.drawable.ic_coloros_volume_headphones
+                percent == 0 -> R.drawable.ic_coloros_volume_mute
+                else -> R.drawable.ic_coloros_volume
             }
         } else {
             if (percent == 0) R.drawable.inv_ic_volume_off else R.drawable.inv_ic_volume
@@ -434,18 +525,46 @@ class InvSlidersController(private val context: Context) {
             binding.icon.imageTintList = ColorStateList.valueOf(iconTint)
         }
 
-        val bodyBasis = if (binding.vertical) w else h
+        val bodyBasis = if (binding.vertical) {
+            if (h > 0) minOf(w, (h * 0.48f).roundToInt().coerceAtLeast(48)) else w
+        } else {
+            h
+        }
         if (bodyBasis > 0) {
-            val density = context.resources.displayMetrics.density
-            val desiredIconPx = (bodyBasis * 0.34f).roundToInt()
-                .coerceIn((20 * density).roundToInt(), (28 * density).roundToInt())
-            if (binding.lastIconPx != desiredIconPx) {
+            val headphonesIcon = binding.cosStyle && !binding.isBrightness && isHeadphonesOutput()
+            val iconScale = if (headphonesIcon) 0.44f else 0.38f
+            val desiredIconPx = (bodyBasis * iconScale).roundToInt().coerceAtLeast(16)
+            val iconMargin = (bodyBasis * 0.24f).roundToInt().coerceAtLeast(8)
+            val iconLp = binding.icon.layoutParams
+            val flp = iconLp as? FrameLayout.LayoutParams
+            val needMarginUpdate = flp != null && if (binding.vertical) {
+                flp.bottomMargin != iconMargin
+            } else {
+                flp.marginStart != iconMargin
+            }
+            if (binding.lastIconPx != desiredIconPx || needMarginUpdate) {
                 binding.lastIconPx = desiredIconPx
-                val iconLp = binding.icon.layoutParams
-                if (iconLp.width != desiredIconPx || iconLp.height != desiredIconPx) {
-                    iconLp.width = desiredIconPx
-                    iconLp.height = desiredIconPx
-                    binding.icon.layoutParams = iconLp
+                iconLp.width = desiredIconPx
+                iconLp.height = desiredIconPx
+                if (flp != null) {
+                    if (binding.vertical) {
+                        flp.bottomMargin = iconMargin
+                    } else {
+                        flp.marginStart = iconMargin
+                    }
+                }
+                binding.icon.layoutParams = iconLp
+            }
+            if (binding.vertical) {
+                binding.summary?.let { s ->
+                    s.setTextSize(TypedValue.COMPLEX_UNIT_PX, (bodyBasis * 0.165f).coerceIn(16f, 44f))
+                    (s.layoutParams as? FrameLayout.LayoutParams)?.let { slp ->
+                        val tm = (bodyBasis * 0.16f).roundToInt().coerceAtLeast(6)
+                        if (slp.topMargin != tm) {
+                            slp.topMargin = tm
+                            s.layoutParams = slp
+                        }
+                    }
                 }
             }
         }
@@ -552,6 +671,21 @@ class InvSlidersController(private val context: Context) {
             )
             refreshBrightness()
         } catch (_: Throwable) {
+        }
+    }
+
+    private fun isHeadphonesOutput(): Boolean {
+        return try {
+            val devices = audioManager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+            devices.any {
+                it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                    it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET ||
+                    it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+            }
+        } catch (_: Throwable) {
+            false
         }
     }
 

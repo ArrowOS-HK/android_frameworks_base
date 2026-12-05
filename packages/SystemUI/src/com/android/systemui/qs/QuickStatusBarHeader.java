@@ -22,6 +22,7 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.util.AttributeSet;
+import android.util.MathUtils;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -34,6 +35,7 @@ import com.android.systemui.qs.TouchAnimator;
 import com.android.systemui.qs.TouchAnimator.Builder;
 import com.android.systemui.qs.inv.InvControlGridBinder;
 import com.android.systemui.qs.inv.InvPanelConfig;
+import com.android.systemui.qs.inv.InvStyleHelper;
 
 import kotlin.Unit;
 
@@ -122,6 +124,9 @@ public class QuickStatusBarHeader extends FrameLayout {
         super.onConfigurationChanged(newConfig);
         mInvControlsDirty = true;
         updateResources();
+        if (mInvQqsControlsHost != null && isAttachedToWindow()) {
+            mInvQqsControlsHost.post(() -> rebuildInvQuickControls(true));
+        }
     }
 
     @Override
@@ -180,14 +185,24 @@ public class QuickStatusBarHeader extends FrameLayout {
                     : 0;
             MarginLayoutParams invLp = (MarginLayoutParams) mInvQqsControlsHost.getLayoutParams();
             int targetInvTopMargin = qqsTopMargin + shadeHeaderTopPad;
-            if (invLp.topMargin != targetInvTopMargin) {
+            if (showInvQuickControls) {
+                ensureInvControlsBinder();
+                int sidePad = mInvConfig.computeSidePaddingPx();
+                if (invLp.topMargin != targetInvTopMargin
+                        || invLp.getMarginStart() != sidePad
+                        || invLp.getMarginEnd() != sidePad) {
+                    invLp.topMargin = targetInvTopMargin;
+                    invLp.setMarginStart(sidePad);
+                    invLp.setMarginEnd(sidePad);
+                    mInvQqsControlsHost.setLayoutParams(invLp);
+                }
+            } else if (invLp.topMargin != targetInvTopMargin) {
                 invLp.topMargin = targetInvTopMargin;
                 mInvQqsControlsHost.setLayoutParams(invLp);
             }
             mInvQqsControlsHost.setVisibility(showInvQuickControls ? View.VISIBLE : View.GONE);
             if (showInvQuickControls) {
-                ensureInvControlsBinder();
-                rebuildInvQuickControls(false);
+                rebuildInvQuickControls(true);
             } else {
                 setInvControlsListening(false);
             }
@@ -236,9 +251,36 @@ public class QuickStatusBarHeader extends FrameLayout {
     public void setExpansion(boolean forceExpanded, float expansionFraction, float panelTranslationY) {
         if (mInvQqsControlsHost != null && TileUtils.isInvQsEnabled(mContext)
                 && !TileUtils.isExtendedQsSplitMode(mContext) && !mQsDisabled) {
-            float fade = forceExpanded ? 0f : Math.max(0f, 1f - expansionFraction * 2.2f);
-            mInvQqsControlsHost.setAlpha(fade);
-            mInvQqsControlsHost.setTranslationY(-expansionFraction * 24f);
+            float safeFraction = Float.isFinite(expansionFraction) ? expansionFraction : 0f;
+            boolean miuiAnim = InvStyleHelper.isMiuiAnimationActive(mContext);
+            float fade;
+            if (miuiAnim) {
+                float t = forceExpanded ? 1f : MathUtils.constrain(safeFraction / 0.34f, 0f, 1f);
+                if (!Float.isFinite(t)) t = 0f;
+                // Smooth ease-out-in handoff so QQS clears cleanly before Full QS rows peak.
+                float eased = t * t * (3f - 2f * t);
+                fade = 1f - eased;
+                float density = mContext.getResources().getDisplayMetrics().density;
+                float scale = 1f - 0.04f * eased;
+                int desiredLayer = (fade > 0.005f && fade < 0.995f)
+                        ? View.LAYER_TYPE_HARDWARE : View.LAYER_TYPE_NONE;
+                if (mInvQqsControlsHost.getLayerType() != desiredLayer) {
+                    mInvQqsControlsHost.setLayerType(desiredLayer, null);
+                }
+                float px = mInvQqsControlsHost.getWidth() * 0.5f;
+                if (mInvQqsControlsHost.getPivotX() != px) mInvQqsControlsHost.setPivotX(px);
+                if (mInvQqsControlsHost.getPivotY() != 0f) mInvQqsControlsHost.setPivotY(0f);
+                mInvQqsControlsHost.setAlpha(fade);
+                mInvQqsControlsHost.setScaleX(scale);
+                mInvQqsControlsHost.setScaleY(scale);
+                mInvQqsControlsHost.setTranslationY(-eased * 10f * density);
+            } else {
+                fade = forceExpanded ? 0f : Math.max(0f, 1f - safeFraction * 2.2f);
+                mInvQqsControlsHost.setAlpha(fade);
+                mInvQqsControlsHost.setScaleX(1f);
+                mInvQqsControlsHost.setScaleY(1f);
+                mInvQqsControlsHost.setTranslationY(-safeFraction * 24f);
+            }
             int targetVis = fade <= 0.02f ? View.INVISIBLE : View.VISIBLE;
             if (mInvQqsControlsHost.getVisibility() != targetVis) {
                 mInvQqsControlsHost.setVisibility(targetVis);
@@ -304,13 +346,17 @@ public class QuickStatusBarHeader extends FrameLayout {
         if (!isAttachedToWindow() && !force) return;
         if (mInvQqsControlsHost == null || mInvControlsBinder == null || mInvConfig == null) return;
         int targetCount = mInvConfig.getQqsControlCount();
+        if (mContext.getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE) {
+            targetCount = Math.min(targetCount, 2);
+        }
         if (!force && !mInvControlsDirty && mLastInvControlsCount == targetCount
                 && mInvQqsControlsHost.getChildCount() > 0) {
             return;
         }
         mInvControlsDirty = false;
         mLastInvControlsCount = targetCount;
-        mInvControlsBinder.rebuild(mInvQqsControlsHost, false, targetCount, Integer.MAX_VALUE, () -> {
+        mInvControlsBinder.rebuild(mInvQqsControlsHost, false, targetCount, Integer.MAX_VALUE, false, true, () -> {
             rebuildInvQuickControls(true);
             return Unit.INSTANCE;
         });

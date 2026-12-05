@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- InvOS QS Editor & Validation Messages -->
+    <string name="inv_qs_err_min_one_item">At least one active item is required.</string>
+    <string name="inv_qs_err_qqs_max_rows">Quick QS is limited to %1$d rows.</string>
+    <string name="inv_qs_err_qqs_max_rows_hint">Quick QS allows up to %1$d rows. Remove or resize an existing item first.</string>
+    <string name="inv_qs_err_tile_only_in_tiles">Standard tiles can only be placed in Quick Tiles.</string>
+    <string name="inv_qs_err_control_only_in_pinned">Pinned controls can only be placed in the Pinned section.</string>
+    <string name="inv_qs_err_invalid_category">This item cannot be placed in the selected section.</string>
+    <string name="inv_qs_err_drag_failed">Unable to start item drag. Please try again.</string>
+</resources>

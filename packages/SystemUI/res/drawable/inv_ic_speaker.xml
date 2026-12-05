@@ -1,12 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector
-    android:height="24.0dip"
-    android:width="24.0dip"
-    android:autoMirrored="true"
-    android:viewportWidth="960.0"
-    android:viewportHeight="960.0"
-    xmlns:android="http://schemas.android.com/apk/res/android">
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
     <path
+        android:pathData="M5.5,17.3 A8.5,8.5 0 1 1 18.5,17.3"
+        android:strokeColor="@color/inv_icon_vector_default_tint"
+        android:strokeWidth="1.3"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M8.6,15.6 A5.1,5.1 0 1 1 15.4,15.6"
+        android:strokeColor="@color/inv_icon_vector_default_tint"
+        android:strokeWidth="1.3"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M13.15,11.8 A1.15,1.15 0 1 1 10.85,11.8 A1.15,1.15 0 1 1 13.15,11.8"
+        android:strokeColor="@color/inv_icon_vector_default_tint"
+        android:strokeWidth="1.2" />
+    <path
+        android:pathData="M12,15 L7.3,18.55 A5.9,5.9 0 0 0 16.7,18.55 Z"
         android:fillColor="@color/inv_icon_vector_default_tint"
-        android:pathData="M120,600L120,360L292,360L500,152L500,808L292,600L120,600ZM580,668L580,588Q626,570 653,526Q680,482 680,430Q680,378 653,334Q626,290 580,272L580,192Q659,216 709.5,281Q760,346 760,430Q760,514 709.5,579Q659,644 580,668ZM580,820L580,738Q694,710 767,623.5Q840,537 840,430Q840,323 767,236.5Q694,150 580,122L580,40Q728,70 824,180Q920,290 920,430Q920,570 824,680Q728,790 580,820ZM420,346L326,440L200,440L200,520L326,520L420,614L420,346Z" />
+        android:strokeColor="@color/inv_icon_vector_default_tint"
+        android:strokeWidth="0.8"
+        android:strokeLineJoin="round" />
 </vector>

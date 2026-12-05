@@ -447,7 +447,7 @@ public class QSPanel extends LinearLayout implements Tunable {
                 : res.getDimensionPixelSize(TileUtils.canShowQsWidgets(mContext)
                         ? R.dimen.qs_controls_padding_top
                         : R.dimen.qs_panel_padding_top);
-        int paddingBottom = res.getDimensionPixelSize(R.dimen.qs_panel_padding_bottom);
+        int paddingBottom = invQs ? 0 : res.getDimensionPixelSize(R.dimen.qs_panel_padding_bottom);
         setPaddingRelative(getPaddingStart(),
                 paddingTop,
                 getPaddingEnd(),
@@ -636,6 +636,9 @@ public class QSPanel extends LinearLayout implements Tunable {
         mExpanded = expanded;
         if (!mExpanded && mTileLayout instanceof PagedTileLayout) {
             ((PagedTileLayout) mTileLayout).setCurrentItem(0, false);
+        }
+        if (!mExpanded && mInvQsPanelView != null) {
+            mInvQsPanelView.resetTilePage();
         }
     }
 

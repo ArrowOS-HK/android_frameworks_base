@@ -78,6 +78,8 @@ import com.android.systemui.flags.Flags;
 import com.android.systemui.media.nearby.NearbyMediaDevicesManager;
 import com.android.systemui.monet.ColorScheme;
 import com.android.systemui.plugins.ActivityStarter;
+import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.statusbar.notification.collection.NotificationEntry;
 import com.android.systemui.statusbar.notification.collection.notifcollection.CommonNotifCollection;
 import com.android.systemui.statusbar.phone.SystemUIDialog;
@@ -529,6 +531,9 @@ public class MediaOutputController implements LocalMediaManager.DeviceCallback,
     }
 
     public int getColorConnectedItemBackground() {
+        if (TileUtils.isInvQsEnabled(mContext) && InvStyleHelper.isGlassBlurActive(mContext)) {
+            return InvStyleHelper.isNightMode(mContext) ? 0x552E445E : 0x443B6CA8;
+        }
         return mColorConnectedItemBackground;
     }
 
@@ -553,6 +558,9 @@ public class MediaOutputController implements LocalMediaManager.DeviceCallback,
     }
 
     public int getColorItemBackground() {
+        if (TileUtils.isInvQsEnabled(mContext) && InvStyleHelper.isGlassBlurActive(mContext)) {
+            return InvStyleHelper.isNightMode(mContext) ? 0x22FFFFFF : 0x16000000;
+        }
         return mColorItemBackground;
     }
 

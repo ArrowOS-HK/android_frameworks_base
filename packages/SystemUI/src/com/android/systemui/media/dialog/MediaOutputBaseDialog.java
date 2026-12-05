@@ -28,6 +28,7 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
@@ -40,6 +41,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -60,6 +62,8 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.systemui.R;
 import com.android.systemui.broadcast.BroadcastSender;
+import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.statusbar.phone.SystemUIDialog;
 
 import java.util.concurrent.Executor;
@@ -96,6 +100,8 @@ public abstract class MediaOutputBaseDialog extends SystemUIDialog implements
     private LinearLayout mDeviceListLayout;
     private LinearLayout mCastAppLayout;
     private LinearLayout mMediaMetadataSectionLayout;
+    private View mMediaMetadataTextContainer;
+    private View mAppSourceRow;
     private Button mDoneButton;
     private Button mStopButton;
     private Button mAppButton;
@@ -242,6 +248,8 @@ public abstract class MediaOutputBaseDialog extends SystemUIDialog implements
         mHeaderIcon = mDialogView.requireViewById(R.id.header_icon);
         mDevicesRecyclerView = mDialogView.requireViewById(R.id.list_result);
         mMediaMetadataSectionLayout = mDialogView.requireViewById(R.id.media_metadata_section);
+        mMediaMetadataTextContainer = mDialogView.requireViewById(R.id.media_metadata_text_container);
+        mAppSourceRow = mDialogView.requireViewById(R.id.app_source_row);
         mDeviceListLayout = mDialogView.requireViewById(R.id.device_list);
         mDoneButton = mDialogView.requireViewById(R.id.done);
         mStopButton = mDialogView.requireViewById(R.id.stop);
@@ -337,11 +345,13 @@ public abstract class MediaOutputBaseDialog extends SystemUIDialog implements
         }
         if (appSourceIcon != null) {
             Icon appIcon = appSourceIcon.toIcon(mContext);
+            mAppResourceIcon.setVisibility(View.VISIBLE);
             mAppResourceIcon.setColorFilter(mMediaOutputController.getColorItemContent());
             mAppResourceIcon.setImageIcon(appIcon);
         } else {
             Drawable appIconDrawable = mMediaOutputController.getAppSourceIconFromPackage();
             if (appIconDrawable != null) {
+                mAppResourceIcon.setVisibility(View.VISIBLE);
                 mAppResourceIcon.setImageDrawable(appIconDrawable);
             } else {
                 mAppResourceIcon.setVisibility(View.GONE);
@@ -374,6 +384,22 @@ public abstract class MediaOutputBaseDialog extends SystemUIDialog implements
 
         mBroadcastIcon.setVisibility(getBroadcastIconVisibility());
         mBroadcastIcon.setOnClickListener(v -> onBroadcastIconClick());
+
+        final boolean hasHeaderIcon = mHeaderIcon.getVisibility() == View.VISIBLE;
+        final float density = mContext.getResources().getDisplayMetrics().density;
+        mMediaMetadataTextContainer.setPaddingRelative(
+                hasHeaderIcon ? Math.round(12f * density) : 0, 0, 0, 0);
+        mAppSourceRow.setVisibility(
+                (mAppResourceIcon.getVisibility() == View.VISIBLE
+                        || mBroadcastIcon.getVisibility() == View.VISIBLE)
+                        ? View.VISIBLE : View.GONE);
+        mHeaderTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                hasHeaderIcon ? 16f : 20f);
+        mMediaMetadataSectionLayout.setPaddingRelative(
+                mMediaMetadataSectionLayout.getPaddingStart(),
+                Math.round((hasHeaderIcon ? 16f : 20f) * density),
+                mMediaMetadataSectionLayout.getPaddingEnd(),
+                Math.round((hasHeaderIcon ? 24f : 16f) * density));
         if (!mAdapter.isDragging()) {
             int currentActivePosition = mAdapter.getCurrentActivePosition();
             if (!colorSetUpdated && !deviceSetChanged && currentActivePosition >= 0
@@ -398,6 +424,12 @@ public abstract class MediaOutputBaseDialog extends SystemUIDialog implements
     }
 
     private void updateDialogBackgroundColor() {
+        if (TileUtils.isInvQsEnabled(mContext)) {
+            InvStyleHelper.applyDialogSurface(this);
+            getDialogView().setBackground(null);
+            mDeviceListLayout.setBackgroundColor(Color.TRANSPARENT);
+            return;
+        }
         getDialogView().getBackground().setTint(mMediaOutputController.getColorDialogBackground());
         mDeviceListLayout.setBackgroundColor(mMediaOutputController.getColorDialogBackground());
     }

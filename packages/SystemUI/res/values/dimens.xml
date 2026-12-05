@@ -1042,7 +1042,7 @@
 
     <!--  Blur radius on status bar window and power menu  -->
     <dimen name="min_window_blur_radius">1px</dimen>
-    <dimen name="max_window_blur_radius">23px</dimen>
+    <dimen name="max_window_blur_radius">84px</dimen>
 
     <!-- How much into a DisplayCutout's bounds we can go, on each side -->
     <dimen name="display_cutout_margin_consumption">0px</dimen>
@@ -1508,9 +1508,9 @@
     <dimen name="status_bar_user_chip_text_size">12sp</dimen>
 
     <!-- Internet panel related dimensions -->
-    <dimen name="internet_dialog_list_max_height">662dp</dimen>
+    <dimen name="internet_dialog_list_max_height">360dp</dimen>
     <!-- The height of the WiFi network in Internet panel. -->
-    <dimen name="internet_dialog_wifi_network_height">72dp</dimen>
+    <dimen name="internet_dialog_wifi_network_height">58dp</dimen>
 
     <!-- The width of large/content heavy dialogs (e.g. Internet, Media output, etc) -->
     <dimen name="large_dialog_width">@dimen/match_parent</dimen>
@@ -1523,7 +1523,7 @@
     <!-- Width of progress bar -->
     <dimen name="internet_dialog_progress_bar_width">152dp</dimen>
     <!-- End margin of network layout -->
-    <dimen name="internet_dialog_network_layout_margin">16dp</dimen>
+    <dimen name="internet_dialog_network_layout_margin">12dp</dimen>
     <!-- Size of switch bar in internet dialog -->
     <!-- Minimum width of switch -->
     <dimen name="settingslib_min_switch_width">52dp</dimen>

@@ -29,9 +29,11 @@ import android.util.AttributeSet;
 import android.view.View;
 import android.widget.FrameLayout;
 
+import com.android.internal.policy.SystemBarUtils;
 import com.android.systemui.Dumpable;
 import com.android.systemui.R;
 import com.android.systemui.qs.customize.QSCustomizer;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.util.LargeScreenUtils;
 
 import java.io.PrintWriter;
@@ -56,9 +58,23 @@ public class QSContainerImpl extends FrameLayout implements Dumpable {
     private boolean mQsDisabled;
     private int mContentHorizontalPadding = -1;
     private boolean mClippingEnabled;
+    private final Runnable mInvHeaderStateListener = this::updateQSPanelTopPadding;
 
     public QSContainerImpl(Context context, AttributeSet attrs) {
         super(context, attrs);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        InvStyleHelper.registerHeaderVisibilityListener(mInvHeaderStateListener);
+        updateQSPanelTopPadding();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        InvStyleHelper.unregisterHeaderVisibilityListener(mInvHeaderStateListener);
+        super.onDetachedFromWindow();
     }
 
     @Override
@@ -157,16 +173,7 @@ public class QSContainerImpl extends FrameLayout implements Dumpable {
 
     void updateResources(QSPanelController qsPanelController,
             QuickStatusBarHeaderController quickStatusBarHeaderController) {
-        int topPadding = QSUtils.getQsHeaderSystemIconsAreaHeight(mContext);
-        if (!LargeScreenUtils.shouldUseLargeScreenShadeHeader(mContext.getResources())) {
-            topPadding = mContext.getResources()
-                    .getDimensionPixelSize(R.dimen.large_screen_shade_header_height);
-        }
-        mQSPanelContainer.setPaddingRelative(
-                mQSPanelContainer.getPaddingStart(),
-                topPadding,
-                mQSPanelContainer.getPaddingEnd(),
-                mQSPanelContainer.getPaddingBottom());
+        updateQSPanelTopPadding();
 
         int horizontalMargins = getResources().getDimensionPixelSize(R.dimen.qs_horizontal_margin);
         int horizontalPadding = getResources().getDimensionPixelSize(
@@ -182,6 +189,36 @@ public class QSContainerImpl extends FrameLayout implements Dumpable {
         if (marginsChanged) {
             updatePaddingsAndMargins(qsPanelController, quickStatusBarHeaderController);
         }
+    }
+
+    private void updateQSPanelTopPadding() {
+        if (mQSPanelContainer == null) {
+            return;
+        }
+        int topPadding = QSUtils.getQsHeaderSystemIconsAreaHeight(mContext);
+        if (!LargeScreenUtils.shouldUseLargeScreenShadeHeader(mContext.getResources())) {
+            boolean useCosTopHeader = InvStyleHelper.isCosExpandedHeaderActive()
+                    && !InvStyleHelper.isInvEditMode();
+            if (useCosTopHeader) {
+                int minSb = Math.round(24f * mContext.getResources().getDisplayMetrics().density);
+                int sbHeight = Math.max(SystemBarUtils.getStatusBarHeight(mContext), minSb);
+                topPadding = sbHeight + mContext.getResources()
+                        .getDimensionPixelSize(R.dimen.inv_header_normal_padding_top);
+            } else {
+                topPadding = mContext.getResources()
+                        .getDimensionPixelSize(R.dimen.large_screen_shade_header_height);
+            }
+        }
+        if (mQSPanelContainer.getPaddingTop() != topPadding) {
+            mQSPanelContainer.setPaddingRelative(
+                    mQSPanelContainer.getPaddingStart(),
+                    topPadding,
+                    mQSPanelContainer.getPaddingEnd(),
+                    mQSPanelContainer.getPaddingBottom());
+        }
+        mQSPanelContainer.setClipToPadding(true);
+        mQSPanelContainer.setClipChildren(true);
+        mQSPanelContainer.setVerticalFadingEdgeEnabled(false);
     }
 
     /**

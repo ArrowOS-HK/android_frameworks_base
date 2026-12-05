@@ -87,6 +87,8 @@ import com.android.systemui.plugins.PluginListener;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin.MenuItem;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
+import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.statusbar.NotificationMediaManager;
 import com.android.systemui.statusbar.RemoteInputController;
 import com.android.systemui.statusbar.SmartReplyController;
@@ -627,6 +629,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         // Because this call is made by the NSSL only on attached rows at the moment of the
         // UiMode or Theme change, we have to propagate to our child views.
         updateBackgroundColorsOfSelf();
+        updateBackgroundForGroupState();
         if (mIsSummaryWithChildren) {
             for (ExpandableNotificationRow child : mChildrenContainer.getAttachedChildren()) {
                 child.updateBackgroundColors();
@@ -3279,9 +3282,12 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
      * Updates the parent and children backgrounds in a group based on the expansion state.
      */
     public void updateBackgroundForGroupState() {
+        final boolean cosGlass = InvStyleHelper.isGlassBlurActive(mContext)
+                && TileUtils.isInvQsEnabled(mContext);
         if (mIsSummaryWithChildren) {
-            // Only when the group has finished expanding do we hide its background.
-            mShowNoBackground = !mShowGroupBackgroundWhenExpanded && isGroupExpanded()
+            // Keep one continuous outer ColorOS glass card + border wrapping the entire
+            // expanded group instead of an opaque group header bar.
+            mShowNoBackground = !mShowGroupBackgroundWhenExpanded && !cosGlass && isGroupExpanded()
                     && !isGroupExpansionChanging() && !isUserLocked();
             mChildrenContainer.updateHeaderForExpansion(mShowNoBackground);
             List<ExpandableNotificationRow> children = mChildrenContainer.getAttachedChildren();
@@ -3290,12 +3296,16 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             }
         } else if (isChildInGroup()) {
             final int childColor = getShowingLayout().getBackgroundColorForExpansionState();
-            // Only show a background if the group is expanded OR if it is expanding / collapsing
-            // and has a custom background color.
-            final boolean showBackground = isGroupExpanded()
-                    || ((mNotificationParent.isGroupExpansionChanging()
-                    || mNotificationParent.isUserLocked()) && childColor != 0);
-            mShowNoBackground = !showBackground;
+            if (cosGlass && isGroupExpanded() && childColor == 0) {
+                mShowNoBackground = true;
+            } else {
+                // Only show a background if the group is expanded OR if it is expanding / collapsing
+                // and has a custom background color.
+                final boolean showBackground = isGroupExpanded()
+                        || ((mNotificationParent.isGroupExpansionChanging()
+                        || mNotificationParent.isUserLocked()) && childColor != 0);
+                mShowNoBackground = !showBackground;
+            }
         } else {
             // Only children or parents ever need no background.
             mShowNoBackground = false;

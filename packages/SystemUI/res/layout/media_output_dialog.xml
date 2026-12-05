@@ -40,11 +40,13 @@
             android:importantForAccessibility="no"/>
 
         <LinearLayout
+            android:id="@+id/media_metadata_text_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingStart="12dp"
             android:orientation="vertical">
             <LinearLayout
+                android:id="@+id/app_source_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"

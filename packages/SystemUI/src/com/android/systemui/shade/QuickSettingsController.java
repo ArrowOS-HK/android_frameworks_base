@@ -65,6 +65,7 @@ import com.android.systemui.media.controls.ui.MediaHierarchyManager;
 import com.android.systemui.plugins.FalsingManager;
 import com.android.systemui.plugins.qs.QS;
 import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.screenrecord.RecordingController;
 import com.android.systemui.shade.transition.ShadeTransitionController;
 import com.android.systemui.statusbar.LockscreenShadeTransitionController;
@@ -1019,9 +1020,9 @@ public class QuickSettingsController {
         float shadeExpandedFraction = mBarState == KEYGUARD
                 ? mPanelViewControllerLazy.get().getLockscreenShadeDragProgress()
                 : mShadeExpandedFraction;
-        mShadeHeaderController.setShadeExpandedFraction(shadeExpandedFraction);
-        mShadeHeaderController.setQsExpandedFraction(qsExpansionFraction);
         mShadeHeaderController.setQsVisible(mVisible);
+        mShadeHeaderController.setShadeExpandedFraction(shadeExpandedFraction);
+        mShadeHeaderController.setQsExpandedFraction(adjustedExpansionFraction);
         mPanelViewControllerLazy.get().updateIslandVisibility();
     }
 
@@ -1728,6 +1729,9 @@ public class QuickSettingsController {
 
     /** intercepts touches on Qs panel area. */
     public boolean onIntercept(MotionEvent event) {
+        if (InvStyleHelper.isInvEditMode()) {
+            return false;
+        }
         int pointerIndex = event.findPointerIndex(mTrackingPointer);
         if (pointerIndex < 0) {
             pointerIndex = 0;
@@ -2018,6 +2022,21 @@ public class QuickSettingsController {
                             onHeightChanged();
                         }
                     });
+            if (mQs.getHeader() != null) {
+                mQs.getHeader().addOnLayoutChangeListener(
+                        (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                            if ((bottom - top) != (oldBottom - oldTop)) {
+                                v.post(() -> {
+                                    if (!isQsFragmentCreated()) return;
+                                    updateMinHeight();
+                                    onHeightChanged();
+                                    mPanelViewControllerLazy.get()
+                                            .requestScrollerTopPaddingUpdate(false);
+                                    updateExpansion();
+                                });
+                            }
+                        });
+            }
             mQs.setCollapsedMediaVisibilityChangedListener((visible) -> {
                 if (mQs.getHeader().isShown()) {
                     setAnimateNextNotificationBounds(

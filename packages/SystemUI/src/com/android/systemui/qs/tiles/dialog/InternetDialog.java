@@ -67,6 +67,8 @@ import com.android.systemui.animation.DialogLaunchAnimator;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.dagger.qualifiers.Main;
+import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.statusbar.phone.SystemUIDialog;
 import com.android.systemui.statusbar.policy.KeyguardStateController;
 import com.android.wifitrackerlib.WifiEntry;
@@ -223,6 +225,7 @@ public class InternetDialog extends SystemUIDialog implements
         mInternetDialogTitle = mDialogView.requireViewById(R.id.internet_dialog_title);
         mInternetDialogSubTitle = mDialogView.requireViewById(R.id.internet_dialog_subtitle);
         mDivider = mDialogView.requireViewById(R.id.divider);
+        InvStyleHelper.applyDialogDivider(mContext, mDivider);
         mProgressBar = mDialogView.requireViewById(R.id.wifi_searching_progress);
         mEthernetLayout = mDialogView.requireViewById(R.id.ethernet_layout);
         mMobileNetworkLayout = mDialogView.requireViewById(R.id.mobile_network_layout);
@@ -573,7 +576,8 @@ public class InternetDialog extends SystemUIDialog implements
             mHasMoreWifiEntries = true;
         }
         mAdapter.setMaxEntriesCount(wifiListMaxCount);
-        final int wifiListMinHeight = mWifiNetworkHeight * wifiListMaxCount;
+        final int visibleItems = Math.min(Math.max(mAdapter.getItemCount(), 1), wifiListMaxCount);
+        final int wifiListMinHeight = mWifiNetworkHeight * visibleItems;
         if (mWifiRecyclerView.getMinimumHeight() != wifiListMinHeight) {
             mWifiRecyclerView.setMinimumHeight(wifiListMinHeight);
         }
@@ -824,6 +828,14 @@ public class InternetDialog extends SystemUIDialog implements
             mAdapter.setWifiEntries(wifiEntries, mWifiEntriesCount);
             mAdapter.notifyDataSetChanged();
         });
+    }
+
+    @Override
+    protected int getWidth() {
+        if (TileUtils.isInvQsEnabled(mContext)) {
+            return Math.round(316f * mContext.getResources().getDisplayMetrics().density);
+        }
+        return super.getWidth();
     }
 
     @Override

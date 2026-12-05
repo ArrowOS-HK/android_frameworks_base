@@ -63,6 +63,7 @@ import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.dump.DumpManager;
 import com.android.systemui.flags.FeatureFlags;
 import com.android.systemui.flags.Flags;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.media.controls.ui.KeyguardMediaController;
 import com.android.systemui.plugins.FalsingManager;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin;
@@ -200,6 +201,12 @@ public class NotificationStackScrollLayoutController {
     @Nullable
     private NotificationActivityStarter mNotificationActivityStarter;
 
+    private final Runnable mInvBlurListener = () -> {
+        if (mView != null) {
+            mView.post(mView::refreshGlassBlurStyle);
+        }
+    };
+
     @VisibleForTesting
     final View.OnAttachStateChangeListener mOnAttachStateChangeListener =
             new View.OnAttachStateChangeListener() {
@@ -207,6 +214,7 @@ public class NotificationStackScrollLayoutController {
                 public void onViewAttachedToWindow(View v) {
                     mConfigurationController.addCallback(mConfigurationListener);
                     mZenModeController.addCallback(mZenModeControllerCallback);
+                    InvStyleHelper.registerBlurListener(mInvBlurListener);
                     final int newBarState = mStatusBarStateController.getState();
                     if (newBarState != mBarState) {
                         mStateListener.onStateChanged(newBarState);
@@ -220,6 +228,7 @@ public class NotificationStackScrollLayoutController {
                 public void onViewDetachedFromWindow(View v) {
                     mConfigurationController.removeCallback(mConfigurationListener);
                     mZenModeController.removeCallback(mZenModeControllerCallback);
+                    InvStyleHelper.unregisterBlurListener(mInvBlurListener);
                     mStatusBarStateController.removeCallback(mStateListener);
                 }
             };
