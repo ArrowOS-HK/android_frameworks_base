@@ -59,6 +59,7 @@ import com.android.settingslib.graph.LandscapeBatteryDrawableiOS15;
 import com.android.settingslib.graph.LandscapeBatteryDrawableiOS16;
 import com.android.settingslib.graph.LandscapeBatteryDrawableOrigami;
 import com.android.settingslib.graph.LandscapeBatteryDrawableMiUIPill;
+import com.android.settingslib.graph.ThemedPathBatteryDrawable;
 import com.android.systemui.DualToneHandler;
 import com.android.systemui.R;
 import com.android.systemui.animation.Interpolators;
@@ -94,6 +95,11 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
     protected static final int BATTERY_STYLE_LANDSCAPE_IOS16 = 18;
     protected static final int BATTERY_STYLE_LANDSCAPE_ORIGAMI = 19;
     protected static final int BATTERY_STYLE_LANDSCAPE_MIUI_PILL = 20;
+    protected static final int BATTERY_STYLE_ONEUI7 = 21;
+    protected static final int BATTERY_STYLE_HEART = 22;
+    protected static final int BATTERY_STYLE_SMILEY = 23;
+    protected static final int BATTERY_STYLE_FAINTUI = 24;
+    protected static final int BATTERY_STYLE_BATTERY_INVERTER = 25;
 
     @Retention(SOURCE)
     @IntDef({MODE_DEFAULT, MODE_ON, MODE_OFF, MODE_ESTIMATE})
@@ -121,6 +127,7 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
     private final LandscapeBatteryDrawableiOS16 mLandscapeDrawableiOS16;
     private final LandscapeBatteryDrawableOrigami mLandscapeDrawableOrigami;
     private final LandscapeBatteryDrawableMiUIPill mLandscapeDrawableMiUIPill;
+    private final ThemedPathBatteryDrawable[] mThemedPathDrawables;
 
     private final ImageView mBatteryIconView;
     private TextView mBatteryPercentView;
@@ -185,6 +192,13 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         mLandscapeDrawableiOS16 = new LandscapeBatteryDrawableiOS16(context, frameColor);
         mLandscapeDrawableOrigami = new LandscapeBatteryDrawableOrigami(context, frameColor);
         mLandscapeDrawableMiUIPill = new LandscapeBatteryDrawableMiUIPill(context, frameColor);
+        final ThemedPathBatteryDrawable.Style[] themedStyles =
+                ThemedPathBatteryDrawable.Style.values();
+        mThemedPathDrawables = new ThemedPathBatteryDrawable[themedStyles.length];
+        for (int i = 0; i < themedStyles.length; i++) {
+            mThemedPathDrawables[i] =
+                    new ThemedPathBatteryDrawable(context, frameColor, themedStyles[i]);
+        }
         atts.recycle();
 
         setupLayoutTransition();
@@ -343,6 +357,9 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
             mLandscapeDrawableiOS16.setBatteryLevel(mLevel);
             mLandscapeDrawableOrigami.setBatteryLevel(mLevel);
             mLandscapeDrawableMiUIPill.setBatteryLevel(mLevel);
+            for (ThemedPathBatteryDrawable d : mThemedPathDrawables) {
+                d.setBatteryLevel(mLevel);
+            }
             updatePercentText();
         }
         if (mCharging != pluggedIn) {
@@ -365,6 +382,9 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
             mLandscapeDrawableiOS16.setCharging(mCharging);
             mLandscapeDrawableOrigami.setCharging(mCharging);
             mLandscapeDrawableMiUIPill.setCharging(mCharging);
+            for (ThemedPathBatteryDrawable d : mThemedPathDrawables) {
+                d.setCharging(mCharging);
+            }
             updateShowPercent();
             updatePercentText();
         }
@@ -389,6 +409,9 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         mLandscapeDrawableiOS16.setPowerSaveEnabled(isPowerSave);
         mLandscapeDrawableOrigami.setPowerSaveEnabled(isPowerSave);
         mLandscapeDrawableMiUIPill.setPowerSaveEnabled(isPowerSave);
+        for (ThemedPathBatteryDrawable d : mThemedPathDrawables) {
+            d.setPowerSaveEnabled(isPowerSave);
+        }
     }
 
     void onIsOverheatedChanged(boolean isOverheated) {
@@ -513,6 +536,13 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         mLandscapeDrawableiOS16.setShowPercent(drawPercentInside);
         mLandscapeDrawableOrigami.setShowPercent(drawPercentInside);
         mLandscapeDrawableMiUIPill.setShowPercent(drawPercentInside);
+        final boolean showOneUi7Percent = mShowBatteryPercent == 1 && !mBatteryStateUnknown;
+        for (int i = 0; i < mThemedPathDrawables.length; i++) {
+            mThemedPathDrawables[i].setShowPercent(
+                    (BATTERY_STYLE_ONEUI7 + i) == BATTERY_STYLE_ONEUI7
+                            ? showOneUi7Percent
+                            : drawPercentInside);
+        }
 
         if (showPercent || (mBatteryPercentCharging && mCharging)) {
             if (mBatteryPercentView == null) {
@@ -644,6 +674,26 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
                 batteryHeight = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_height_landscape_miui_pill);
                 batteryWidth = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_width_landscape_miui_pill);
                 break;
+            case BATTERY_STYLE_ONEUI7:
+                batteryHeight = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_height_landscape_oneui7);
+                batteryWidth = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_width_landscape_oneui7);
+                break;
+            case BATTERY_STYLE_HEART:
+                batteryHeight = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_height_heart);
+                batteryWidth = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_width_heart);
+                break;
+            case BATTERY_STYLE_SMILEY:
+                batteryHeight = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_height_landscape_smiley);
+                batteryWidth = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_width_landscape_smiley);
+                break;
+            case BATTERY_STYLE_FAINTUI:
+                batteryHeight = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_height_landscape_faintui);
+                batteryWidth = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_width_landscape_faintui);
+                break;
+            case BATTERY_STYLE_BATTERY_INVERTER:
+                batteryHeight = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_height_battery_inverter);
+                batteryWidth = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_width_battery_inverter);
+                break;
             default:
                 batteryHeight = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_height);
                 batteryWidth = res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_width);
@@ -763,6 +813,16 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
                 mBatteryIconView.setVisibility(View.VISIBLE);
                 scaleBatteryMeterViews();
                 break;
+            case BATTERY_STYLE_ONEUI7:
+            case BATTERY_STYLE_HEART:
+            case BATTERY_STYLE_SMILEY:
+            case BATTERY_STYLE_FAINTUI:
+            case BATTERY_STYLE_BATTERY_INVERTER:
+                mBatteryIconView.setImageDrawable(
+                        mThemedPathDrawables[mBatteryStyle - BATTERY_STYLE_ONEUI7]);
+                mBatteryIconView.setVisibility(View.VISIBLE);
+                scaleBatteryMeterViews();
+                break;
             case BATTERY_STYLE_FULL_CIRCLE:
                 mBatteryIconView.setImageDrawable(mFullCircleDrawable);
                 break;
@@ -816,6 +876,9 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         mLandscapeDrawableiOS16.setColors(foregroundColor, backgroundColor, singleToneColor);
         mLandscapeDrawableOrigami.setColors(foregroundColor,backgroundColor, singleToneColor);
         mLandscapeDrawableMiUIPill.setColors(foregroundColor, backgroundColor, singleToneColor);
+        for (ThemedPathBatteryDrawable d : mThemedPathDrawables) {
+            d.setColors(foregroundColor, backgroundColor, singleToneColor);
+        }
         mTextColor = singleToneColor;
         if (mBatteryPercentView != null) {
             mBatteryPercentView.setTextColor(singleToneColor);

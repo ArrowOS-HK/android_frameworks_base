@@ -186,14 +186,16 @@ class InvControlGridBinder(
             )
             val colorOs = config.cosTileBorder
             val colors = if (colorOs) {
-                InvStyleHelper.resolveColorOsTileColors(context, active = false, isWide = true)
+                InvStyleHelper.resolveColorOsTileColors(
+                    context, active = false, isWide = true, translucent = config.translucentTiles
+                )
             } else {
                 InvStyleHelper.resolveTileSurfaceColors(context, config, active = false)
             }
             body.background = InvStyleHelper.buildTileDrawable(
                 context, colors, cornerPx, config.gradientRotation
             )
-            InvStyleHelper.applyCosBorder(body, colorOs, cornerPx)
+            InvStyleHelper.applyCosBorder(body, config.tileSpotlight, cornerPx)
         }
 
         fun update(animate: Boolean) {
@@ -366,7 +368,7 @@ class InvControlGridBinder(
             }
             val spotTarget = actionView
             val spotBody = pill?.body ?: circle?.launchRoot
-            InvStyleHelper.attachCosSpotLight(spotTarget, spotBody, config.cosTileBorder)
+            InvStyleHelper.attachCosSpotLight(spotTarget, spotBody, config.tileSpotlight)
         }
     }
 
@@ -1030,8 +1032,8 @@ class InvControlGridBinder(
                     editMode = true,
                     square = config.isTileSquare(item.data),
                     mediaStyle = config.mediaStyle,
-                    cosBorder = config.cosTileBorder,
-                    glassBlur = config.qsGlassBlur,
+                    cosBorder = config.tileSpotlight,
+                    glassBlur = config.translucentTiles,
                     statusGlow = config.mediaStatusGlow,
                     expectedWidth = expW,
                     expectedHeight = expH
@@ -1308,8 +1310,8 @@ class InvControlGridBinder(
                     editMode = editMode,
                     square = square,
                     mediaStyle = config.mediaStyle,
-                    cosBorder = cosBorder,
-                    glassBlur = config.qsGlassBlur,
+                    cosBorder = config.tileSpotlight,
+                    glassBlur = config.translucentTiles,
                     statusGlow = config.mediaStatusGlow,
                     expectedWidth = expW,
                     expectedHeight = expH
@@ -1334,14 +1336,16 @@ class InvControlGridBinder(
                     context, config.tileShape, active = false, isWide = true, perTileSquare = square
                 )
                 val colors = if (cosBorder) {
-                    InvStyleHelper.resolveColorOsTileColors(context, active = false, isWide = true)
+                    InvStyleHelper.resolveColorOsTileColors(
+                        context, active = false, isWide = true, translucent = config.translucentTiles
+                    )
                 } else {
                     InvStyleHelper.resolveTileSurfaceColors(context, config, active = false)
                 }
                 body?.background = InvStyleHelper.buildTileDrawable(
                     context, colors, cornerPx, config.gradientRotation
                 )
-                InvStyleHelper.applyCosBorder(body, cosBorder, cornerPx)
+                InvStyleHelper.applyCosBorder(body, config.tileSpotlight, cornerPx)
                 val compactCos = cosBorder && config.compactStyle
                 val padH = (tileSize * (if (compactCos) 0.16f else 0.17f)).roundToInt()
                 body?.setPadding(padH, 0, padH, 0)
@@ -1394,7 +1398,7 @@ class InvControlGridBinder(
                 customImageView?.setBackgroundResource(imgBg)
                 InvStyleHelper.applyCosBorder(
                     body,
-                    cosBorder,
+                    config.tileSpotlight,
                     InvStyleHelper.dp(context, if (square) 14f else 28f)
                 )
                 if (!editMode) {
@@ -1642,7 +1646,7 @@ class InvControlGridBinder(
             tile, tile.state, bodyView, icon, label, summary, divider, isWide,
             config.isTileSquare(tile.tileSpec), chipView, lottieView
         )
-        InvStyleHelper.attachCosSpotLight(clickTarget, bodyView, config.cosTileBorder)
+        InvStyleHelper.attachCosSpotLight(clickTarget, bodyView, config.tileSpotlight)
 
         if (editMode) {
             clickTarget.setOnClickListener(null)
@@ -1736,7 +1740,10 @@ class InvControlGridBinder(
             !config.iconOnlyActiveColor && !config.tileStrokeStyle
 
         val colors = if (colorOs) {
-            InvStyleHelper.resolveColorOsTileColors(context, active, isWide, unavailable, lottieSpec)
+            InvStyleHelper.resolveColorOsTileColors(
+                context, active, isWide, unavailable, lottieSpec,
+                translucent = config.translucentTiles
+            )
         } else if (dualSplit) {
             InvStyleHelper.resolveTileSurfaceColors(context, config, active = false, unavailable = unavailable)
         } else {
@@ -1746,7 +1753,7 @@ class InvControlGridBinder(
         bodyView.background = InvStyleHelper.buildTileDrawable(
             context, colors, cornerPx, config.gradientRotation
         )
-        InvStyleHelper.applyCosBorder(bodyView, config.cosTileBorder, cornerPx)
+        InvStyleHelper.applyCosBorder(bodyView, config.tileSpotlight, cornerPx)
         bodyView.alpha = if (unavailable) 0.55f else 1.0f
 
         val iconTint: Int
@@ -1801,13 +1808,25 @@ class InvControlGridBinder(
         }
         iconView.imageTintList = ColorStateList.valueOf(iconTint)
 
-        val lottieOffColor = InvStyleHelper.resolveColorOsTileColors(context, active = false, isWide = isWide, tileSpec = lottieSpec).iconColor
-        val resolvedLottieOn = InvStyleHelper.resolveColorOsTileColors(context, active = true, isWide = isWide, tileSpec = lottieSpec).iconColor
-        val lottieOnColor = if (isAutoBrightness) 0xFFFF9F0A.toInt() else resolvedLottieOn
+        val useCosIcons = colorOs
+        val (lottieOffColor, resolvedLottieOn) = if (colorOs) {
+            InvStyleHelper.resolveColorOsTileColors(
+                context, active = false, isWide = isWide, tileSpec = lottieSpec,
+                translucent = config.translucentTiles
+            ).iconColor to InvStyleHelper.resolveColorOsTileColors(
+                context, active = true, isWide = isWide, tileSpec = lottieSpec,
+                translucent = config.translucentTiles
+            ).iconColor
+        } else {
+            val offSurface = InvStyleHelper.resolveTileSurfaceColors(context, config, active = false)
+            val onSurface = InvStyleHelper.resolveTileSurfaceColors(context, config, active = true)
+            offSurface.iconColor to onSurface.iconColor
+        }
+        val lottieOnColor = if (colorOs && isAutoBrightness) 0xFFFF9F0A.toInt() else resolvedLottieOn
         InvTileLottie.bind(
             context = context,
             spec = lottieSpec,
-            enabled = colorOs && !unavailable,
+            enabled = useCosIcons && !unavailable,
             active = active,
             offColor = lottieOffColor,
             onColor = lottieOnColor,

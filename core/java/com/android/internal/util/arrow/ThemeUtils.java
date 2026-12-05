@@ -57,6 +57,8 @@ public class ThemeUtils {
 
     public static final String FONT_KEY = "android.theme.customization.font";
     public static final String ICON_SHAPE_KEY= "android.theme.customization.adaptive_icon_shape";
+    public static final String SIGNAL_ICON_KEY = "android.theme.customization.signal_icon";
+    public static final String WIFI_ICON_KEY = "android.theme.customization.wifi_icon";
 
     public static final Comparator<OverlayInfo> OVERLAY_INFO_COMPARATOR =
             Comparator.comparingInt(a -> a.priority);
@@ -82,7 +84,9 @@ public class ThemeUtils {
 
         try {
             if ("android".equals(packageName)) {
-                mOverlayManager.setEnabled(currentPackageName, false, USER_SYSTEM);
+                if (currentPackageName != null) {
+                    mOverlayManager.setEnabled(currentPackageName, false, USER_SYSTEM);
+                }
             } else {
                 mOverlayManager.setEnabledExclusiveInCategory(packageName,
                         USER_SYSTEM);

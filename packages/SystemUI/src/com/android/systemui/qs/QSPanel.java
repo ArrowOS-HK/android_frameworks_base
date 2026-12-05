@@ -447,7 +447,9 @@ public class QSPanel extends LinearLayout implements Tunable {
                 : res.getDimensionPixelSize(TileUtils.canShowQsWidgets(mContext)
                         ? R.dimen.qs_controls_padding_top
                         : R.dimen.qs_panel_padding_top);
-        int paddingBottom = invQs ? 0 : res.getDimensionPixelSize(R.dimen.qs_panel_padding_bottom);
+        boolean isLandscape = res.getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        int paddingBottom = (invQs || isLandscape)
+                ? 0 : res.getDimensionPixelSize(R.dimen.qs_panel_padding_bottom);
         setPaddingRelative(getPaddingStart(),
                 paddingTop,
                 getPaddingEnd(),
@@ -468,6 +470,7 @@ public class QSPanel extends LinearLayout implements Tunable {
         mOnConfigurationChangedListeners.forEach(
                 listener -> listener.onConfigurationChange(newConfig));
         updateControlsLayoutVisibility();
+        updatePadding();
     }
 
     private void updateControlsLayoutVisibility() {

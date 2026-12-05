@@ -183,14 +183,20 @@ public class FooterView extends StackScrollerDecorView {
      */
     public void updateColors() {
         Resources.Theme theme = mContext.getTheme();
-        boolean cosGlass = InvStyleHelper.isGlassBlurActive(mContext)
+        boolean cosTranslucent = InvStyleHelper.isTranslucentTilesActive(mContext)
                 && TileUtils.isInvQsEnabled(mContext);
-        if (cosGlass) {
+        boolean cosEdgeGlow = InvStyleHelper.isTileSpotlightActive(mContext)
+                && TileUtils.isInvQsEnabled(mContext);
+        if (cosTranslucent || cosEdgeGlow) {
             boolean night = InvStyleHelper.isNightMode(mContext);
             float density = getResources().getDisplayMetrics().density;
-            int pillFill = night ? 0x3DFFFFFF : 0x66FFFFFF;
-            int pillText = night ? 0xF2FFFFFF : mContext.getColor(R.color.inv_text_primary);
-            int insetV = Math.round(5f * density);
+            int pillFill = cosTranslucent
+                    ? (night ? 0x3DFFFFFF : 0x66FFFFFF)
+                    : Utils.getColorAttrDefaultColor(mContext, com.android.internal.R.attr.colorSurface);
+            int pillText = cosTranslucent
+                    ? (night ? 0xF2FFFFFF : mContext.getColor(R.color.inv_text_primary))
+                    : getResources().getColor(R.color.notif_pill_text, theme);
+            int insetV = Math.round((cosTranslucent ? 5f : 4f) * density);
             int padH = Math.round(20f * density);
             float cornerPx = 20f * density;
             ColorStateList rippleColor =
@@ -202,16 +208,20 @@ public class FooterView extends StackScrollerDecorView {
                 gd.setColor(pillFill);
                 gd.setCornerRadius(cornerPx);
 
-                CosTileBorderDrawable rim = new CosTileBorderDrawable(density);
-                rim.setLightMode(!night);
-                rim.setCornerRadius(cornerPx);
-
-                LayerDrawable layers = new LayerDrawable(new Drawable[] {gd, rim});
-                InsetDrawable inset = new InsetDrawable(layers, 0, insetV, 0, insetV);
+                Drawable baseLayer;
+                if (cosEdgeGlow) {
+                    CosTileBorderDrawable rim = new CosTileBorderDrawable(density);
+                    rim.setLightMode(!night);
+                    rim.setCornerRadius(cornerPx);
+                    baseLayer = new LayerDrawable(new Drawable[] {gd, rim});
+                } else {
+                    baseLayer = gd;
+                }
+                InsetDrawable inset = new InsetDrawable(baseLayer, 0, insetV, 0, insetV);
                 btn.setBackground(new RippleDrawable(rippleColor, inset, null));
                 btn.setTextColor(pillText);
                 btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-                btn.setIncludeFontPadding(false);
+                btn.setIncludeFontPadding(!cosTranslucent);
                 btn.setGravity(Gravity.CENTER);
                 btn.setPaddingRelative(padH, 0, padH, 0);
                 InvStyleHelper.INSTANCE.applyCosBorder(btn, false, -1f);

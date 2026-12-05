@@ -78,6 +78,9 @@ object InvStyleHelper {
     private var cachedGlassBlurEnabled: Boolean? = null
 
     @Volatile
+    private var cachedInvQsEnabled: Boolean? = null
+
+    @Volatile
     private var cachedBlurRadiusDp: Int = -1
 
     @Volatile
@@ -88,6 +91,15 @@ object InvStyleHelper {
 
     @Volatile
     private var cachedCosTileBorder: Boolean? = null
+
+    @Volatile
+    private var cachedTranslucentTiles: Boolean? = null
+
+    @Volatile
+    private var cachedTileSpotlight: Boolean? = null
+
+    @Volatile
+    private var cachedCompactStyle: Boolean? = null
 
     @Volatile
     private var observerRegistered = false
@@ -178,13 +190,15 @@ object InvStyleHelper {
                 override fun onChange(selfChange: Boolean, uri: Uri?) {
                     refreshSystemCaches(appCtx)
                     blurListeners.forEach { it.run() }
+                    headerVisibilityListeners.forEach { it.run() }
                 }
             }
             listOf(
                 SYS_QS_GLASS_BLUR,
                 SYS_QS_BLUR_RADIUS,
                 SYS_QS_BLUR_SCRIM_ALPHA,
-                SYS_QS_MIUI_ANIMATION
+                SYS_QS_MIUI_ANIMATION,
+                "qs_invqs_enabled"
             ).forEach { key ->
                 resolver.registerContentObserver(
                     Settings.System.getUriFor(key),
@@ -198,6 +212,7 @@ object InvStyleHelper {
 
     private fun refreshSystemCaches(context: Context) {
         val resolver = context.contentResolver
+        cachedInvQsEnabled = TileUtils.isInvQsEnabled(context)
         cachedGlassBlurEnabled = Settings.System.getIntForUser(
             resolver, SYS_QS_GLASS_BLUR, 0, UserHandle.USER_CURRENT
         ) != 0
@@ -284,11 +299,71 @@ object InvStyleHelper {
     }
 
     @JvmStatic
+    fun updateTranslucentTilesCache(enabled: Boolean) {
+        cachedTranslucentTiles = enabled
+        blurListeners.forEach { it.run() }
+    }
+
+    @JvmStatic
+    fun updateTileSpotlightCache(enabled: Boolean) {
+        cachedTileSpotlight = enabled
+        blurListeners.forEach { it.run() }
+    }
+
+    @JvmStatic
+    fun isTranslucentTilesActive(context: Context): Boolean {
+        ensureSystemObserver(context)
+        val invEnabled = cachedInvQsEnabled ?: TileUtils.isInvQsEnabled(context)
+        if (!invEnabled) return false
+        cachedTranslucentTiles?.let { return it }
+        val prefs = context.getSharedPreferences("inv_extended_qs_prefs", Context.MODE_PRIVATE)
+        if (prefs.contains("translucent_tiles")) {
+            val enabled = prefs.getBoolean("translucent_tiles", false)
+            cachedTranslucentTiles = enabled
+            return enabled
+        }
+        return cachedGlassBlurEnabled ?: false
+    }
+
+    @JvmStatic
+    fun isTileSpotlightActive(context: Context): Boolean {
+        ensureSystemObserver(context)
+        val invEnabled = cachedInvQsEnabled ?: TileUtils.isInvQsEnabled(context)
+        if (!invEnabled) return false
+        cachedTileSpotlight?.let { return it }
+        val prefs = context.getSharedPreferences("inv_extended_qs_prefs", Context.MODE_PRIVATE)
+        val enabled = prefs.getBoolean("tile_spotlight", false)
+        cachedTileSpotlight = enabled
+        return enabled
+    }
+
+    @JvmStatic
+    fun updateCompactStyleCache(enabled: Boolean) {
+        cachedCompactStyle = enabled
+        blurListeners.forEach { it.run() }
+    }
+
+    @JvmStatic
+    fun isCompactStyleActive(context: Context): Boolean {
+        ensureSystemObserver(context)
+        val invEnabled = cachedInvQsEnabled ?: TileUtils.isInvQsEnabled(context)
+        if (!invEnabled) return false
+        cachedCompactStyle?.let { return it }
+        val prefs = context.getSharedPreferences("inv_extended_qs_prefs", Context.MODE_PRIVATE)
+        val enabled = prefs.getBoolean("compact_style", false)
+        cachedCompactStyle = enabled
+        return enabled
+    }
+
+    @JvmStatic
     fun isCosThemeActive(context: Context): Boolean {
+        ensureSystemObserver(context)
+        val invEnabled = cachedInvQsEnabled ?: TileUtils.isInvQsEnabled(context)
+        if (!invEnabled) return false
         val cached = cachedCosTileBorder
         if (cached != null) return cached
         val prefs = context.getSharedPreferences("inv_extended_qs_prefs", Context.MODE_PRIVATE)
-        val enabled = prefs.getBoolean("cos_tile_border", false)
+        val enabled = prefs.getBoolean("cos_tile_border", true)
         cachedCosTileBorder = enabled
         return enabled
     }
@@ -316,7 +391,8 @@ object InvStyleHelper {
     @JvmStatic
     fun isGlassBlurActive(context: Context): Boolean {
         ensureSystemObserver(context)
-        return cachedGlassBlurEnabled ?: false
+        val invEnabled = cachedInvQsEnabled ?: TileUtils.isInvQsEnabled(context)
+        return invEnabled && (cachedGlassBlurEnabled ?: false)
     }
 
     @JvmStatic
@@ -466,6 +542,16 @@ object InvStyleHelper {
         }
     }
 
+    fun resolveSolidTileOffColor(context: Context): Int {
+        if (isNightMode(context)) {
+            return ContextCompat.getColor(context, R.color.inv_tile_bg_off)
+        }
+        // In light mode without blur/translucent/edge-light, solid tiles sit on #E6EAF0 or
+        // colorSurfaceHeader (#E1E3E5), whereas inv_tile_bg_off (neutral1_50) blends in; use
+        // crisp white so tiles and tracks remain clearly visible.
+        return Color.WHITE
+    }
+
     fun resolveTileSurfaceColors(
         context: Context,
         config: InvPanelConfig,
@@ -473,16 +559,16 @@ object InvStyleHelper {
         unavailable: Boolean = false
     ): TileVisualColors {
         val night = isNightMode(context)
-        val glass = config.qsGlassBlur
+        val glass = config.translucentTiles
         val accent = ContextCompat.getColor(context, R.color.inv_tile_bg_on)
         val onAccent = ContextCompat.getColor(context, R.color.inv_text_on_accent)
         val primaryText = ContextCompat.getColor(context, R.color.inv_text_primary)
         val secondaryText = ContextCompat.getColor(context, R.color.inv_text_secondary)
-        val solidOff = ContextCompat.getColor(context, R.color.inv_tile_bg_off)
+        val solidOff = resolveSolidTileOffColor(context)
 
         val inactiveBg = when {
-            glass && night -> if (config.cosTileBorder) 0x24FFFFFF else 0x2EFFFFFF
-            glass && !night -> if (config.cosTileBorder) 0x66FFFFFF else 0x99FFFFFF.toInt()
+            glass && night -> if (config.cosTileBorder || config.tileSpotlight) 0x24FFFFFF else 0x2EFFFFFF
+            glass && !night -> if (config.cosTileBorder || config.tileSpotlight) 0x66FFFFFF else 0x99FFFFFF.toInt()
             else -> solidOff
         }
 
@@ -573,16 +659,17 @@ object InvStyleHelper {
         active: Boolean,
         isWide: Boolean,
         unavailable: Boolean = false,
-        tileSpec: String? = null
+        tileSpec: String? = null,
+        translucent: Boolean = isGlassBlurActive(context)
     ): TileVisualColors {
         val night = isNightMode(context)
         val fgOff = ContextCompat.getColor(context, R.color.inv_text_primary)
         val subOff = ContextCompat.getColor(context, R.color.inv_text_secondary)
         val accent = resolveColorOsSemanticAccent(night, tileSpec)
-        val glass = if (isGlassBlurActive(context)) {
+        val glass = if (translucent) {
             if (night) 0x24FFFFFF else 0x66FFFFFF
         } else {
-            ContextCompat.getColor(context, R.color.inv_tile_bg_off)
+            resolveSolidTileOffColor(context)
         }
         if (unavailable) {
             return TileVisualColors(
@@ -700,9 +787,10 @@ object InvStyleHelper {
     ): Drawable {
         val night = isNightMode(context)
         val trackColor = when {
-            config.qsGlassBlur && night -> if (config.cosTileBorder) 0x24FFFFFF else 0x2EFFFFFF
-            config.qsGlassBlur && !night -> if (config.cosTileBorder) 0x66FFFFFF else 0x99FFFFFF.toInt()
-            else -> ContextCompat.getColor(context, R.color.inv_tile_bg_off)
+            config.translucentTiles && night -> if (config.cosTileBorder || config.tileSpotlight) 0x24FFFFFF else 0x2EFFFFFF
+            config.translucentTiles && !night -> if (config.cosTileBorder || config.tileSpotlight) 0x66FFFFFF else 0x99FFFFFF.toInt()
+            !night && config.cosTileBorder -> 0xFFD5DCE8.toInt()
+            else -> resolveSolidTileOffColor(context)
         }
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -771,6 +859,13 @@ object InvStyleHelper {
         val context = dialog.context
         if (!TileUtils.isInvQsEnabled(context)) return
         val window = dialog.window ?: return
+        val attrs = window.attributes
+        if (dialog.javaClass.name.contains("GlobalActions")
+            || (attrs.width == WindowManager.LayoutParams.MATCH_PARENT
+                && attrs.height == WindowManager.LayoutParams.MATCH_PARENT)
+        ) {
+            return
+        }
         val night = isNightMode(context)
         val config = InvPanelConfig(context)
         window.setDimAmount(if (night) 0.44f else 0.32f)
@@ -788,7 +883,7 @@ object InvStyleHelper {
         window.setBackgroundBlurRadius(0)
 
         val cornerPx = dp(context, 28f)
-        val fillColor = if (config.qsGlassBlur) {
+        val fillColor = if (config.translucentTiles) {
             if (night) 0xAA191B20.toInt() else 0xCCF5F7FA.toInt()
         } else {
             ContextCompat.getColor(context, R.color.inv_panel_settings_sheet_background)
@@ -804,7 +899,7 @@ object InvStyleHelper {
         // a fullscreen rectangular shadow/border frame around the screen edges.
         window.decorView.outlineProvider = ViewOutlineProvider.BACKGROUND
         window.decorView.clipToOutline = false
-        window.decorView.background = if (config.cosTileBorder) {
+        window.decorView.background = if (config.tileSpotlight) {
             val rim = CosTileBorderDrawable(context.resources.displayMetrics.density).apply {
                 setLightMode(!night)
                 setCornerRadius(cornerPx)

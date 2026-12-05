@@ -778,6 +778,12 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
     }
 
     void refreshGlassBlurStyle() {
+        if (InvStyleHelper.isCompactStyleActive(mContext) && TileUtils.isInvQsEnabled(mContext)) {
+            mGapHeight = Math.round(10f * mContext.getResources().getDisplayMetrics().density);
+        } else {
+            mGapHeight = mContext.getResources().getDimensionPixelSize(
+                    R.dimen.notification_section_divider_height);
+        }
         if (InvStyleHelper.isGlassBlurActive(mContext) && TileUtils.isInvQsEnabled(mContext)) {
             mMinimumPaddings = InvPanelConfig.Companion.defaultSidePaddingPx(mContext);
         } else {
@@ -1057,7 +1063,11 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
         mOverflingDistance = configuration.getScaledOverflingDistance();
 
         Resources res = context.getResources();
-        mGapHeight = res.getDimensionPixelSize(R.dimen.notification_section_divider_height);
+        if (InvStyleHelper.isCompactStyleActive(context) && TileUtils.isInvQsEnabled(context)) {
+            mGapHeight = Math.round(10f * context.getResources().getDisplayMetrics().density);
+        } else {
+            mGapHeight = res.getDimensionPixelSize(R.dimen.notification_section_divider_height);
+        }
         mStackScrollAlgorithm.initView(context);
         mAmbientState.reload(context);
         mPaddingBetweenElements = Math.max(1,

@@ -178,13 +178,18 @@ constructor(
 
     private var privacyChipVisible = false
     private var cosHeaderConstraintsApplied = false
+    private var invTopHeaderConstraintModesApplied = false
+    private var lastInvQsActive = TileUtils.isInvQsEnabled(context)
     private val tmpParentLoc = IntArray(2)
     private val tmpAnchorLoc = IntArray(2)
     private val tmpSvLoc = IntArray(2)
     private var cosPreDrawRegistered = false
     private val cosPreDrawListener = ViewTreeObserver.OnPreDrawListener {
-        if (visible && isCosExpandedHeaderMode()) {
-            syncCosHeaderPosition(qsExpandedFraction.coerceIn(0f, 1f))
+        if (visible && TileUtils.isInvQsEnabled(context)) {
+            applyInvTopHeaderVisibility()
+            if (isCosExpandedHeaderMode()) {
+                syncCosHeaderPosition(qsExpandedFraction.coerceIn(0f, 1f))
+            }
         }
         true
     }
@@ -295,6 +300,24 @@ constructor(
         }
 
     private val invHeaderVisibilityListener = Runnable {
+        val invQsNow = TileUtils.isInvQsEnabled(context)
+        val invChanged = invQsNow != lastInvQsActive
+        lastInvQsActive = invQsNow
+        if (invChanged) {
+            if (!invQsNow) {
+                (date as? VariableDateView)?.freezeSwitching = false
+                updateInvTopHeaderConstraintModes(false)
+                clock.alpha = 1f
+                date.alpha = 1f
+                qsCarrierGroup.alpha = 1f
+                clock.visibility = View.VISIBLE
+                date.visibility = View.VISIBLE
+                qsCarrierGroup.visibility = View.VISIBLE
+                updateTransition()
+            }
+            updateResources()
+            updateScrollY()
+        }
         updateHeaderInkColors()
         updatePosition()
     }
@@ -472,6 +495,8 @@ constructor(
     }
 
     private fun loadConstraints() {
+        cosHeaderConstraintsApplied = false
+        invTopHeaderConstraintModesApplied = false
         // Use resources.getXml instead of passing the resource id due to bug b/205018300
         header
             .getConstraintSet(QQS_HEADER_CONSTRAINT)
@@ -531,7 +556,7 @@ constructor(
 
     private fun updateScrollY() {
         val invQs = TileUtils.isInvQsEnabled(context)
-        if (!largeScreenActive && !invQs) {
+        if (!largeScreenActive && !invQs && qsExpandedFraction > 0f) {
             header.scrollY = qsScrollY
         } else if (header.scrollY != 0) {
             header.scrollY = 0
@@ -571,6 +596,9 @@ constructor(
         if (header.visibility != visibility) {
             header.visibility = visibility
             visible = visibility == View.VISIBLE
+        }
+        if (!visible) {
+            updateCosPreDrawListener(false)
         }
         if (qsVisible && shadeExpandedFraction >= 0f) {
             header.alpha = ShadeInterpolation.getContentAlpha(shadeExpandedFraction)
@@ -628,9 +656,60 @@ constructor(
         }
     }
 
+    private fun updateInvTopHeaderConstraintModes(invQs: Boolean) {
+        if (invTopHeaderConstraintModesApplied == invQs) return
+        invTopHeaderConstraintModesApplied = invQs
+        val mode = if (invQs) {
+            ConstraintSet.VISIBILITY_MODE_IGNORE
+        } else {
+            ConstraintSet.VISIBILITY_MODE_NORMAL
+        }
+        val applyMode: ConstraintChange = {
+            setVisibilityMode(R.id.clock, mode)
+            setVisibilityMode(R.id.date, mode)
+            if (!invQs) {
+                setAlpha(R.id.clock, 1f)
+                setAlpha(R.id.date, 1f)
+                setVisibility(R.id.clock, View.VISIBLE)
+                setVisibility(R.id.date, View.VISIBLE)
+            }
+        }
+        header.updateConstraints(QQS_HEADER_CONSTRAINT, applyMode)
+        header.updateConstraints(LARGE_SCREEN_HEADER_CONSTRAINT, applyMode)
+    }
+
+    private fun applyInvTopHeaderVisibility() {
+        val hideTopClock = largeScreenActive ||
+            customizing ||
+            (InvStyleHelper.isInvExpandedHeaderVisible() && !InvStyleHelper.isInvEditMode())
+        val clampedQs = qsExpandedFraction.coerceIn(0f, 1f)
+        val topClockAlpha = if (hideTopClock) {
+            0f
+        } else {
+            (1f - clampedQs * 8f).coerceIn(0f, 1f)
+        }
+        (date as? VariableDateView)?.freezeSwitching = clampedQs > 0.01f
+        if (clock.alpha != topClockAlpha) {
+            clock.alpha = topClockAlpha
+        }
+        if (date.alpha != topClockAlpha) {
+            date.alpha = topClockAlpha
+        }
+        // MotionLayout keeps re-applying scene alpha/visibility on layout passes, so enforce both
+        // visibility and alpha here and in pre-draw to avoid flickering while expanding QS.
+        val topHeaderVisibility = if (topClockAlpha <= 0.05f) View.INVISIBLE else View.VISIBLE
+        if (clock.visibility != topHeaderVisibility) {
+            clock.visibility = topHeaderVisibility
+        }
+        if (date.visibility != topHeaderVisibility) {
+            date.visibility = topHeaderVisibility
+        }
+    }
+
     private fun updatePosition() {
         val invQs = TileUtils.isInvQsEnabled(context)
         val cosExpanded = isCosExpandedHeaderMode()
+        updateInvTopHeaderConstraintModes(invQs)
         updateQQSConstraintsForCos(cosExpanded)
 
         if (!largeScreenActive && visible) {
@@ -654,29 +733,11 @@ constructor(
             qsCarrierGroup.gravity = targetCarrierGravity
         }
         if (invQs) {
-            val hideTopClock = largeScreenActive ||
-                customizing ||
-                (InvStyleHelper.isInvExpandedHeaderVisible() && !InvStyleHelper.isInvEditMode())
+            updateCosPreDrawListener(visible)
+            applyInvTopHeaderVisibility()
             val clampedQs = qsExpandedFraction.coerceIn(0f, 1f)
-            val topClockAlpha = if (hideTopClock) {
-                0f
-            } else {
-                (1f - clampedQs * 8f).coerceIn(0f, 1f)
-            }
-            clock.alpha = topClockAlpha
-            date.alpha = topClockAlpha
-            // MotionLayout keeps re-applying scene alpha/visibility, so hide both clock and date
-            // explicitly in landscape split-shade and expanded portrait QS to avoid duplicates.
-            val topHeaderVisibility = if (topClockAlpha <= 0.05f) View.INVISIBLE else View.VISIBLE
-            if (clock.visibility != topHeaderVisibility) {
-                clock.visibility = topHeaderVisibility
-            }
-            if (date.visibility != topHeaderVisibility) {
-                date.visibility = topHeaderVisibility
-            }
 
             if (cosExpanded) {
-                updateCosPreDrawListener(visible)
                 val cosRowT = ((clampedQs - 0.14f) / 0.50f).coerceIn(0f, 1f)
                 syncCosHeaderPosition(clampedQs)
                 if (qsVisible && shadeExpandedFraction >= 0f) {
@@ -704,7 +765,6 @@ constructor(
                 iconContainer.translationX = -rtlSign * sideShift
                 batteryIcon.translationX = -rtlSign * sideShift
             } else {
-                updateCosPreDrawListener(false)
                 if (qsCarrierGroup.translationX != 0f) qsCarrierGroup.translationX = 0f
                 if (iconContainer.translationX != 0f) iconContainer.translationX = 0f
                 if (batteryIcon.translationX != 0f) batteryIcon.translationX = 0f
@@ -725,6 +785,7 @@ constructor(
                 }
             }
         } else {
+            (date as? VariableDateView)?.freezeSwitching = false
             updateCosPreDrawListener(false)
             if (qsCarrierGroup.translationX != 0f) qsCarrierGroup.translationX = 0f
             if (iconContainer.translationX != 0f) iconContainer.translationX = 0f
@@ -734,14 +795,6 @@ constructor(
             }
             if (header.clipBounds != null) {
                 header.clipBounds = null
-            }
-            clock.alpha = 1f
-            date.alpha = 1f
-            if (clock.visibility != View.VISIBLE) {
-                clock.visibility = View.VISIBLE
-            }
-            if (date.visibility != View.VISIBLE) {
-                date.visibility = View.VISIBLE
             }
         }
         setBatteryClickable(qsExpandedFraction == 1f || !privacyChipVisible)
@@ -847,7 +900,12 @@ constructor(
         sbPaddingLeft = resources.getDimensionPixelSize(R.dimen.status_bar_padding_start)
         sbPaddingRight = resources.getDimensionPixelSize(R.dimen.status_bar_padding_end)
         val padding = resources.getDimensionPixelSize(R.dimen.qs_panel_padding)
-        header.setPadding(padding, header.paddingTop, padding, header.paddingBottom)
+        val topPad = if (TileUtils.isInvQsEnabled(context)) {
+            resources.getDimensionPixelSize(R.dimen.inv_shade_header_top_padding)
+        } else {
+            0
+        }
+        header.setPadding(padding, topPad, padding, header.paddingBottom)
         updateQQSPaddings()
 
         updateHeaderInkColors()

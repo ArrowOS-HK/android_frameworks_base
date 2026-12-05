@@ -177,28 +177,18 @@ public class QuickStatusBarHeader extends FrameLayout {
                     : R.dimen.large_screen_shade_header_min_height);
         qqsLP.topMargin = mQsWidgetsEnabled ? 0 : qqsTopMargin;
         mHeaderQsPanel.setLayoutParams(qqsLP);
-        mHeaderQsPanel.setVisibility(invQs ? View.GONE : View.VISIBLE);
+        if (invQs) {
+            mHeaderQsPanel.setVisibility(View.GONE);
+        } else if (mHeaderQsPanel.getVisibility() == View.GONE) {
+            mHeaderQsPanel.setVisibility(mExpanded ? View.INVISIBLE : View.VISIBLE);
+        }
 
         if (mInvQqsControlsHost != null) {
-            int shadeHeaderTopPad = invQs
-                    ? resources.getDimensionPixelSize(R.dimen.inv_shade_header_top_padding)
-                    : 0;
-            MarginLayoutParams invLp = (MarginLayoutParams) mInvQqsControlsHost.getLayoutParams();
-            int targetInvTopMargin = qqsTopMargin + shadeHeaderTopPad;
             if (showInvQuickControls) {
                 ensureInvControlsBinder();
-                int sidePad = mInvConfig.computeSidePaddingPx();
-                if (invLp.topMargin != targetInvTopMargin
-                        || invLp.getMarginStart() != sidePad
-                        || invLp.getMarginEnd() != sidePad) {
-                    invLp.topMargin = targetInvTopMargin;
-                    invLp.setMarginStart(sidePad);
-                    invLp.setMarginEnd(sidePad);
-                    mInvQqsControlsHost.setLayoutParams(invLp);
-                }
-            } else if (invLp.topMargin != targetInvTopMargin) {
-                invLp.topMargin = targetInvTopMargin;
-                mInvQqsControlsHost.setLayoutParams(invLp);
+                syncInvQqsMargins(true);
+            } else {
+                syncInvQqsMargins(false);
             }
             mInvQqsControlsHost.setVisibility(showInvQuickControls ? View.VISIBLE : View.GONE);
             if (showInvQuickControls) {
@@ -231,7 +221,11 @@ public class QuickStatusBarHeader extends FrameLayout {
         boolean invQs = TileUtils.isInvQsEnabled(mContext);
         boolean splitMode = TileUtils.isExtendedQsSplitMode(mContext);
         if (mHeaderQsPanel != null) {
-            mHeaderQsPanel.setVisibility(invQs ? View.GONE : View.VISIBLE);
+            if (invQs) {
+                mHeaderQsPanel.setVisibility(View.GONE);
+            } else if (mHeaderQsPanel.getVisibility() == View.GONE) {
+                mHeaderQsPanel.setVisibility(expanded ? View.INVISIBLE : View.VISIBLE);
+            }
         }
         if (mInvQqsControlsHost != null) {
             boolean showInvQuickControls = invQs && !splitMode && !mQsDisabled;
@@ -329,10 +323,10 @@ public class QuickStatusBarHeader extends FrameLayout {
     private void ensureInvControlsBinder() {
         if (mInvConfig == null) {
             mInvConfig = new InvPanelConfig(mContext);
-            if (isAttachedToWindow() && !mInvPrefRegistered) {
-                mInvConfig.registerListener(mInvPrefListener);
-                mInvPrefRegistered = true;
-            }
+        }
+        if (isAttachedToWindow() && !mInvPrefRegistered) {
+            mInvConfig.registerListener(mInvPrefListener);
+            mInvPrefRegistered = true;
         }
         if (mInvControlsBinder == null) {
             mInvControlsBinder = new InvControlGridBinder(mContext, mInvConfig);
@@ -342,9 +336,42 @@ public class QuickStatusBarHeader extends FrameLayout {
         }
     }
 
+    private void syncInvQqsMargins(boolean applySidePad) {
+        if (mInvQqsControlsHost == null) return;
+        Resources resources = mContext.getResources();
+        boolean largeScreenHeaderActive =
+                LargeScreenUtils.shouldUseLargeScreenShadeHeader(resources);
+        int qqsTopMargin = resources.getDimensionPixelSize(largeScreenHeaderActive
+                ? R.dimen.qqs_layout_margin_top
+                : R.dimen.large_screen_shade_header_min_height);
+        boolean invQs = TileUtils.isInvQsEnabled(mContext);
+        int shadeHeaderTopPad = invQs
+                ? resources.getDimensionPixelSize(R.dimen.inv_shade_header_top_padding)
+                : 0;
+        int targetInvTopMargin = qqsTopMargin + shadeHeaderTopPad;
+        MarginLayoutParams invLp = (MarginLayoutParams) mInvQqsControlsHost.getLayoutParams();
+        if (applySidePad && mInvConfig != null) {
+            int sidePad = mInvConfig.computeSidePaddingPx();
+            if (invLp.topMargin != targetInvTopMargin
+                    || invLp.getMarginStart() != sidePad
+                    || invLp.getMarginEnd() != sidePad) {
+                invLp.topMargin = targetInvTopMargin;
+                invLp.setMarginStart(sidePad);
+                invLp.setMarginEnd(sidePad);
+                mInvQqsControlsHost.setLayoutParams(invLp);
+                mInvQqsControlsHost.requestLayout();
+                requestLayout();
+            }
+        } else if (invLp.topMargin != targetInvTopMargin) {
+            invLp.topMargin = targetInvTopMargin;
+            mInvQqsControlsHost.setLayoutParams(invLp);
+        }
+    }
+
     private void rebuildInvQuickControls(boolean force) {
         if (!isAttachedToWindow() && !force) return;
         if (mInvQqsControlsHost == null || mInvControlsBinder == null || mInvConfig == null) return;
+        syncInvQqsMargins(true);
         int targetCount = mInvConfig.getQqsControlCount();
         if (mContext.getResources().getConfiguration().orientation
                 == Configuration.ORIENTATION_LANDSCAPE) {
@@ -363,6 +390,8 @@ public class QuickStatusBarHeader extends FrameLayout {
         if (mInvControlsListening) {
             mInvControlsBinder.refreshDynamicValues();
         }
+        mInvQqsControlsHost.requestLayout();
+        requestLayout();
     }
 
     public void disable(int state1, int state2, boolean animate) {

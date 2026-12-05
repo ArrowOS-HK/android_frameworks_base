@@ -208,7 +208,7 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
     }
 
     private boolean isCosGlassActive() {
-        return InvStyleHelper.isGlassBlurActive(mContext) && TileUtils.isInvQsEnabled(mContext);
+        return InvStyleHelper.isTranslucentTilesActive(mContext) && TileUtils.isInvQsEnabled(mContext);
     }
 
     private void syncActionsVisibilityForGlass(boolean hideActions) {

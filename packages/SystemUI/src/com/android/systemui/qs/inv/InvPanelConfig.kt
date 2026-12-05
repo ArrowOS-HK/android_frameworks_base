@@ -118,10 +118,28 @@ class InvPanelConfig(private val context: Context) {
         }
 
     var cosTileBorder: Boolean
-        get() = prefs.getBoolean(KEY_COS_TILE_BORDER, false)
+        get() = prefs.getBoolean(KEY_COS_TILE_BORDER, true)
         set(value) {
             prefs.edit().putBoolean(KEY_COS_TILE_BORDER, value).apply()
             InvStyleHelper.updateCosBorderCache(value)
+        }
+
+    var tileSpotlight: Boolean
+        get() = prefs.getBoolean(KEY_TILE_SPOTLIGHT, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_TILE_SPOTLIGHT, value).apply()
+            InvStyleHelper.updateTileSpotlightCache(value)
+        }
+
+    var translucentTiles: Boolean
+        get() = if (prefs.contains(KEY_TRANSLUCENT_TILES)) {
+            prefs.getBoolean(KEY_TRANSLUCENT_TILES, false)
+        } else {
+            qsGlassBlur
+        }
+        set(value) {
+            prefs.edit().putBoolean(KEY_TRANSLUCENT_TILES, value).apply()
+            InvStyleHelper.updateTranslucentTilesCache(value)
         }
 
     var sliderStyle: InvSliderStyle
@@ -237,7 +255,10 @@ class InvPanelConfig(private val context: Context) {
 
     var compactStyle: Boolean
         get() = prefs.getBoolean(KEY_COMPACT_STYLE, false)
-        set(value) { prefs.edit().putBoolean(KEY_COMPACT_STYLE, value).apply() }
+        set(value) {
+            prefs.edit().putBoolean(KEY_COMPACT_STYLE, value).apply()
+            InvStyleHelper.updateCompactStyleCache(value)
+        }
 
     var showDataUsage: Boolean
         get() = prefs.getBoolean(KEY_SHOW_DATA_USAGE, false)
@@ -272,7 +293,7 @@ class InvPanelConfig(private val context: Context) {
         set(value) { prefs.edit().putInt(KEY_SIDE_PADDING_DP, value.coerceIn(6, 24)).apply() }
 
     fun visualStyleSignature(): String =
-        "$cosTileBorder:${sliderStyle.prefValue}:${mediaStyle.prefValue}:" +
+        "$cosTileBorder:$tileSpotlight:$translucentTiles:${sliderStyle.prefValue}:${mediaStyle.prefValue}:" +
             "$qsGlassBlur:${tileShape.prefValue}:$iconOnlyActiveColor:" +
             "$tileStrokeStyle:$sliderStrokeStyle:$dualTargetStyle:" +
             "$showSliderPercentage:$compactStyle:$showDataUsage:$mediaStatusGlow:" +
@@ -1010,7 +1031,9 @@ class InvPanelConfig(private val context: Context) {
             .putBoolean(KEY_SHOW_LABELS, true)
             .putBoolean(KEY_CUSTOM_IMAGE_HIDDEN, false)
             .putInt(KEY_QQS_CONTROL_COUNT, 4)
-            .putBoolean(KEY_COS_TILE_BORDER, false)
+            .putBoolean(KEY_COS_TILE_BORDER, true)
+            .putBoolean(KEY_TILE_SPOTLIGHT, false)
+            .remove(KEY_TRANSLUCENT_TILES)
             .putInt(KEY_SLIDER_STYLE, InvSliderStyle.COLOROS_PILL_FLAT.prefValue)
             .putInt(KEY_MEDIA_STYLE, InvMediaStyle.COLOROS.prefValue)
             .putBoolean(KEY_QS_GLASS_BLUR, false)
@@ -1046,7 +1069,10 @@ class InvPanelConfig(private val context: Context) {
             context.contentResolver, InvStyleHelper.SYS_QS_MIUI_ANIMATION, 1, UserHandle.USER_CURRENT
         )
         InvStyleHelper.updateBlurCache(false, 36, 30)
-        InvStyleHelper.updateCosBorderCache(false)
+        InvStyleHelper.updateCosBorderCache(true)
+        InvStyleHelper.updateTileSpotlightCache(false)
+        InvStyleHelper.updateTranslucentTilesCache(false)
+        InvStyleHelper.updateCompactStyleCache(false)
     }
 
     private fun parseUnifiedTokens(raw: String): List<String> {
@@ -1087,6 +1113,8 @@ class InvPanelConfig(private val context: Context) {
         private const val KEY_SHOW_LABELS = "show_labels"
         private const val KEY_QQS_CONTROL_COUNT = "qqs_control_rows"
         private const val KEY_COS_TILE_BORDER = "cos_tile_border"
+        private const val KEY_TILE_SPOTLIGHT = "tile_spotlight"
+        private const val KEY_TRANSLUCENT_TILES = "translucent_tiles"
         private const val KEY_SLIDER_STYLE = "slider_style"
         private const val KEY_MEDIA_STYLE = "media_style"
         private const val KEY_QS_GLASS_BLUR = "qs_glass_blur"

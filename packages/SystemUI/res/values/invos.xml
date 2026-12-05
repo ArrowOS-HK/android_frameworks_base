@@ -10,6 +10,9 @@
     <item type="id" name="inv_lottie_state" />
     <item type="id" name="inv_spot_listener" />
     <item type="id" name="inv_ringer_state" />
+    <item type="id" name="inv_notif_compact_orig_margins" />
+    <item type="id" name="inv_notif_compact_orig_min_height" />
+    <item type="id" name="inv_notif_compact_orig_size" />
     <integer name="inv_panel_settings_control_grid_columns_min">2</integer>
     <integer name="inv_panel_settings_control_grid_columns_default">4</integer>
     <integer name="inv_panel_settings_control_grid_columns_max">4</integer>

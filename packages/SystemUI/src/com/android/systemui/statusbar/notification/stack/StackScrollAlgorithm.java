@@ -103,7 +103,11 @@ public class StackScrollAlgorithm {
                 R.dimen.heads_up_status_bar_padding);
         mPinnedZTranslationExtra = res.getDimensionPixelSize(
                 R.dimen.heads_up_pinned_elevation);
-        mGapHeight = res.getDimensionPixelSize(R.dimen.notification_section_divider_height);
+        if (InvStyleHelper.isCompactStyleActive(context) && TileUtils.isInvQsEnabled(context)) {
+            mGapHeight = Math.round(10f * context.getResources().getDisplayMetrics().density);
+        } else {
+            mGapHeight = res.getDimensionPixelSize(R.dimen.notification_section_divider_height);
+        }
         mGapHeightOnLockscreen = res.getDimensionPixelSize(
                 R.dimen.notification_section_divider_height_lockscreen);
         if (InvStyleHelper.isGlassBlurActive(context) && TileUtils.isInvQsEnabled(context)) {

@@ -195,8 +195,9 @@ public class QSContainerImpl extends FrameLayout implements Dumpable {
         if (mQSPanelContainer == null) {
             return;
         }
+        final boolean invQs = TileUtils.isInvQsEnabled(mContext);
         int topPadding = QSUtils.getQsHeaderSystemIconsAreaHeight(mContext);
-        if (!LargeScreenUtils.shouldUseLargeScreenShadeHeader(mContext.getResources())) {
+        if (invQs && !LargeScreenUtils.shouldUseLargeScreenShadeHeader(mContext.getResources())) {
             boolean useCosTopHeader = InvStyleHelper.isCosExpandedHeaderActive()
                     && !InvStyleHelper.isInvEditMode();
             if (useCosTopHeader) {
@@ -216,8 +217,8 @@ public class QSContainerImpl extends FrameLayout implements Dumpable {
                     mQSPanelContainer.getPaddingEnd(),
                     mQSPanelContainer.getPaddingBottom());
         }
-        mQSPanelContainer.setClipToPadding(true);
-        mQSPanelContainer.setClipChildren(true);
+        mQSPanelContainer.setClipToPadding(invQs);
+        mQSPanelContainer.setClipChildren(invQs);
         mQSPanelContainer.setVerticalFadingEdgeEnabled(false);
     }
 

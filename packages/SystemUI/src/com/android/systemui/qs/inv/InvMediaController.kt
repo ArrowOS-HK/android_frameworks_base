@@ -75,6 +75,7 @@ class InvMediaController(private val context: Context) {
     private var currentColSpan: Int = 2
     private var activeController: MediaController? = null
     private var lastArtwork: Bitmap? = null
+    private var lastBlurredArt: Bitmap? = null
     private var lastBlurGeneration = 0
     private var lastRenderSignature: String? = null
     private var listening = false
@@ -173,6 +174,7 @@ class InvMediaController(private val context: Context) {
         pendingLayoutRunnable = null
         // Views are recreated on rebind, so drop cached state to force a fresh render.
         lastArtwork = null
+        lastBlurredArt = null
         lastGlowColor = 0
         lastGlowArtHash = 0
         lastIsPlaying = false
@@ -321,17 +323,26 @@ class InvMediaController(private val context: Context) {
         outLp?.bottomMargin = 0
         seekLp?.bottomMargin = 0
         timeLp?.bottomMargin = 0
+        val cardW = targetW.takeIf { it > 0 } ?: mediaBody?.width?.takeIf { it > 0 } ?: 0
+        val cardH = targetH.takeIf { it > 0 } ?: mediaBody?.height?.takeIf { it > 0 } ?: 0
+        val tightBar = cardH in 1 until 64.dp()
+        val tightHeight = compactLand || (cardH in 1 until 156.dp())
+
         if (!isCosCard) {
             mediaPlaceholderIcon?.alpha = 0.35f
             mediaAppButton?.layoutParams?.let { blp ->
-                val defaultSz = 30.dp()
+                val defaultSz = if (tightBar || tightHeight) 22.dp() else 30.dp()
                 blp.width = defaultSz
                 blp.height = defaultSz
             }
         }
         if (compactBar) {
-            mediaContent?.setPadding(14.dp(), 8.dp(), 14.dp(), 8.dp())
-            val inlineSize = if (colSpan <= 2) 36.dp() else 42.dp()
+            val padV = if (tightBar) 6.dp() else 8.dp()
+            mediaContent?.setPadding(14.dp(), padV, 14.dp(), padV)
+            val maxInline = (cardH - padV * 2).takeIf { cardH > 0 } ?: 42.dp()
+            val inlineSize = (if (colSpan <= 2) 36.dp() else 42.dp())
+                .coerceAtMost(maxInline)
+                .coerceAtLeast(28.dp())
             artLp?.apply {
                 width = inlineSize
                 height = inlineSize
@@ -340,15 +351,15 @@ class InvMediaController(private val context: Context) {
             }
             val showSideTransport = colSpan >= 3
             val showOutput = colSpan >= 4
-            val btnSize = 30.dp()
-            val playSize = 36.dp()
+            val btnSize = if (tightBar) 28.dp() else 30.dp()
+            val playSize = if (tightBar) 32.dp() else 36.dp()
             val controlGap = if (showOutput) 6.dp() else 8.dp()
             val controlsWidth = if (showSideTransport) {
                 playSize + 2 * controlGap + 2 * btnSize
             } else {
                 playSize
             }
-            val outBtnSize = 32.dp()
+            val outBtnSize = if (tightBar) 28.dp() else 32.dp()
             val outMarginEnd = 6.dp()
             val controlsMarginEnd = if (showOutput) outBtnSize + outMarginEnd + 6.dp() else 8.dp()
             infoLp?.apply {
@@ -358,9 +369,9 @@ class InvMediaController(private val context: Context) {
                 topMargin = 0
                 bottomMargin = 0
             }
-            artistLp?.topMargin = 2.dp()
-            mediaTitle?.textSize = if (colSpan <= 2) 13f else 14f
-            mediaArtist?.textSize = 12f
+            artistLp?.topMargin = if (tightBar) 1.dp() else 2.dp()
+            mediaTitle?.textSize = if (colSpan <= 2 || tightBar) 13f else 14f
+            mediaArtist?.textSize = if (tightBar) 11.5f else 12f
             mediaPrev?.visibility = if (showSideTransport) View.VISIBLE else View.GONE
             mediaNext?.visibility = if (showSideTransport) View.VISIBLE else View.GONE
             mediaOutputBtn?.visibility = if (showOutput) View.VISIBLE else View.GONE
@@ -374,13 +385,14 @@ class InvMediaController(private val context: Context) {
                 topMargin = 0
             }
             mediaOutputIcon?.layoutParams?.let { iconLp ->
-                iconLp.width = 22.dp()
-                iconLp.height = 22.dp()
+                val outIcon = if (tightBar) 19.dp() else 22.dp()
+                iconLp.width = outIcon
+                iconLp.height = outIcon
             }
 
             ctrlLp?.apply {
                 width = controlsWidth
-                height = 38.dp()
+                height = if (tightBar) 34.dp() else 38.dp()
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
                 marginEnd = controlsMarginEnd
             }
@@ -484,42 +496,51 @@ class InvMediaController(private val context: Context) {
             mediaPrev?.visibility = View.VISIBLE
             mediaNext?.visibility = View.VISIBLE
         } else {
-            if (colSpan <= 2 && compactLand) {
-                mediaContent?.setPadding(12.dp(), 10.dp(), 12.dp(), 10.dp())
-                val artSize = 36.dp()
+            if (colSpan <= 2 && tightHeight) {
+                val veryTight = cardH in 1 until 136.dp()
+                val padV = if (veryTight) 8.dp() else 9.dp()
+                mediaContent?.setPadding(12.dp(), padV, 12.dp(), padV)
+                val artSize = if (veryTight) 30.dp() else 34.dp()
                 artLp?.apply {
                     width = artSize
                     height = artSize
                     gravity = Gravity.START or Gravity.TOP
-                    topMargin = 2.dp()
+                    topMargin = 0
+                }
+                mediaAppButton?.layoutParams?.let { blp ->
+                    val iconSz = if (veryTight) 20.dp() else 22.dp()
+                    blp.width = iconSz
+                    blp.height = iconSz
                 }
                 mediaOutputBtn?.visibility = View.VISIBLE
                 mediaOutputLabel?.visibility = View.GONE
                 mediaOutputBtn?.setPadding(4.dp(), 4.dp(), 4.dp(), 4.dp())
+                val outSz = if (veryTight) 28.dp() else 30.dp()
                 outLp?.apply {
-                    width = 30.dp()
-                    height = 30.dp()
+                    width = outSz
+                    height = outSz
                     gravity = Gravity.END or Gravity.TOP
                 }
                 mediaOutputIcon?.layoutParams?.let { iconLp ->
-                    iconLp.width = 19.dp()
-                    iconLp.height = 19.dp()
+                    val icSz = if (veryTight) 18.dp() else 19.dp()
+                    iconLp.width = icSz
+                    iconLp.height = icSz
                 }
                 infoLp?.apply {
                     gravity = Gravity.START or Gravity.TOP
-                    marginStart = artSize + 8.dp()
-                    marginEnd = 30.dp()
-                    topMargin = 2.dp()
+                    marginStart = 0
+                    marginEnd = 0
+                    topMargin = artSize + (if (veryTight) 4.dp() else 5.dp())
                 }
                 artistLp?.topMargin = 1.dp()
-                mediaTitle?.textSize = 13f
-                mediaArtist?.textSize = 11.5f
+                mediaTitle?.textSize = if (veryTight) 12.5f else 13f
+                mediaArtist?.textSize = if (veryTight) 11f else 11.5f
                 mediaPrev?.visibility = View.VISIBLE
                 mediaNext?.visibility = View.VISIBLE
 
-                val playSize = 36.dp()
-                val sideSize = 30.dp()
-                val offset = 40.dp()
+                val playSize = if (veryTight) 32.dp() else 34.dp()
+                val sideSize = if (veryTight) 26.dp() else 28.dp()
+                val offset = if (cardW in 1 until 156.dp()) 36.dp() else 40.dp()
                 ctrlLp?.apply {
                     width = ViewGroup.LayoutParams.MATCH_PARENT
                     height = playSize
@@ -528,14 +549,13 @@ class InvMediaController(private val context: Context) {
                 }
                 positionCardControls(sideSize, playSize, offset)
             } else {
-                if (colSpan <= 2) {
-                    mediaContent?.setPadding(14.dp(), 12.dp(), 14.dp(), 12.dp())
-                } else {
-                    mediaContent?.setPadding(14.dp(), 14.dp(), 14.dp(), 14.dp())
-                }
+                val padV = if (tightHeight) 10.dp() else if (colSpan <= 2) 12.dp() else 14.dp()
+                mediaContent?.setPadding(14.dp(), padV, 14.dp(), padV)
                 val artSize = when {
-                    colSpan >= 4 -> 54.dp().takeIf { compactLand } ?: 60.dp()
-                    colSpan == 3 -> 48.dp().takeIf { compactLand } ?: 54.dp()
+                    tightHeight && colSpan >= 4 -> 44.dp()
+                    tightHeight && colSpan == 3 -> 40.dp()
+                    colSpan >= 4 -> 60.dp()
+                    colSpan == 3 -> 54.dp()
                     else -> 46.dp()
                 }
                 artLp?.apply {
@@ -550,11 +570,11 @@ class InvMediaController(private val context: Context) {
                 mediaOutputBtn?.setPadding(8.dp(), 0, 8.dp(), 0)
                 outLp?.apply {
                     width = if (wideOut) ViewGroup.LayoutParams.WRAP_CONTENT else 34.dp()
-                    height = 32.dp()
+                    height = if (tightHeight) 30.dp() else 32.dp()
                     gravity = Gravity.END or Gravity.TOP
                 }
                 mediaOutputIcon?.layoutParams?.let { iconLp ->
-                    val sz = if (colSpan >= 3) 22.dp() else 20.dp()
+                    val sz = if (tightHeight) 19.dp() else if (colSpan >= 3) 22.dp() else 20.dp()
                     iconLp.width = sz
                     iconLp.height = sz
                 }
@@ -562,22 +582,25 @@ class InvMediaController(private val context: Context) {
                 infoLp?.apply {
                     gravity = Gravity.START or Gravity.TOP
                     if (colSpan >= 3) {
-                        marginStart = artSize + 12.dp()
+                        marginStart = artSize + (if (tightHeight) 10.dp() else 12.dp())
                         marginEnd = if (wideOut) 118.dp() else 40.dp()
-                        topMargin = if (compactLand) 6.dp() else if (colSpan >= 4) 12.dp() else 10.dp()
+                        topMargin = if (tightHeight) 4.dp() else if (colSpan >= 4) 12.dp() else 10.dp()
                     } else {
                         marginStart = 0
                         marginEnd = 0
                         topMargin = artSize + 6.dp()
                     }
                 }
-                artistLp?.topMargin = if (colSpan >= 3) 3.dp() else 2.dp()
+                artistLp?.topMargin = if (colSpan >= 3 && !tightHeight) 3.dp() else 2.dp()
                 mediaTitle?.textSize = when {
+                    tightHeight && colSpan >= 4 -> 14f
+                    tightHeight && colSpan == 3 -> 13.5f
                     colSpan >= 4 -> 15f
-                    colSpan == 3 -> 14f
                     else -> 14f
                 }
                 mediaArtist?.textSize = when {
+                    tightHeight && colSpan >= 4 -> 12.5f
+                    tightHeight -> 12f
                     colSpan >= 4 -> 13.5f
                     colSpan == 3 -> 12.5f
                     else -> 12f
@@ -586,16 +609,22 @@ class InvMediaController(private val context: Context) {
                 mediaNext?.visibility = View.VISIBLE
 
                 val playSize = when {
-                    colSpan >= 4 -> 44.dp().takeIf { compactLand } ?: 50.dp()
-                    colSpan == 3 -> 40.dp().takeIf { compactLand } ?: 46.dp()
+                    tightHeight && colSpan >= 4 -> 40.dp()
+                    tightHeight -> 36.dp()
+                    colSpan >= 4 -> 50.dp()
+                    colSpan == 3 -> 46.dp()
                     else -> 38.dp()
                 }
                 val sideSize = when {
-                    colSpan >= 4 -> 36.dp().takeIf { compactLand } ?: 42.dp()
-                    colSpan == 3 -> 34.dp().takeIf { compactLand } ?: 38.dp()
+                    tightHeight && colSpan >= 4 -> 32.dp()
+                    tightHeight -> 30.dp()
+                    colSpan >= 4 -> 42.dp()
+                    colSpan == 3 -> 38.dp()
                     else -> 32.dp()
                 }
                 val offset = when {
+                    tightHeight && colSpan >= 4 -> 64.dp()
+                    tightHeight && colSpan == 3 -> 52.dp()
                     colSpan >= 4 -> 72.dp()
                     colSpan == 3 -> 60.dp()
                     else -> 44.dp()
@@ -893,8 +922,8 @@ class InvMediaController(private val context: Context) {
 
         if (isCosStyle) {
             // ColorOS style: surface card background with crisp rounded square artwork + output icon
-            if (glassBlur) {
-                applyGlassCardBackground(bodyCornerPx)
+            if (glassBlur || !night) {
+                applyEmptyCardSurfaceBackground(bodyCornerPx)
             } else {
                 val cardBg = when {
                     useSquareCorners -> R.drawable.inv_bg_media_empty_square
@@ -992,6 +1021,24 @@ class InvMediaController(private val context: Context) {
         // Default Extended QS style
         mediaOutputIcon?.setImageResource(R.drawable.inv_ic_speaker)
         if (validArt != null) {
+            if (lastArtwork !== validArt) {
+                lastArtwork = validArt
+                mediaArt?.setImageBitmap(validArt)
+            }
+            mediaArt?.visibility = View.VISIBLE
+            mediaPlaceholderIcon?.visibility = View.GONE
+            mediaArtHolder?.setBackgroundResource(R.drawable.inv_bg_media_art)
+        } else {
+            lastArtwork = null
+            lastBlurredArt = null
+            mediaArt?.visibility = View.GONE
+            mediaPlaceholderIcon?.visibility = View.VISIBLE
+            mediaArtHolder?.setBackgroundResource(R.drawable.inv_bg_media_art_empty)
+        }
+
+        val showAlbumArtBg = statusGlow && validArt != null
+        if (showAlbumArtBg) {
+            val artBmp = validArt!!
             mediaBody?.setBackgroundResource(
                 when {
                     useSquareCorners -> R.drawable.inv_bg_media_square
@@ -1004,31 +1051,27 @@ class InvMediaController(private val context: Context) {
                 if (useSquareCorners) R.drawable.inv_bg_media_scrim_square else R.drawable.inv_bg_media_scrim
             )
             mediaScrim?.visibility = View.VISIBLE
-            if (lastArtwork !== validArt) {
-                lastArtwork = validArt
-                mediaArt?.setImageBitmap(validArt)
+            if (lastBlurredArt !== artBmp) {
+                lastBlurredArt = artBmp
                 val gen = ++lastBlurGeneration
                 blurExecutor.execute {
-                    val blurred = blurBitmap(validArt)
+                    val blurred = blurBitmap(artBmp)
                     handler.post {
                         if (gen == lastBlurGeneration && mediaBlurBg != null) {
-                            mediaBlurBg?.setImageBitmap(blurred ?: validArt)
+                            mediaBlurBg?.setImageBitmap(blurred ?: artBmp)
                         }
                     }
                 }
             }
-            mediaArt?.visibility = View.VISIBLE
-            mediaPlaceholderIcon?.visibility = View.GONE
-            mediaArtHolder?.setBackgroundResource(R.drawable.inv_bg_media_art)
 
             mediaTitle?.setTextColor(white)
             mediaArtist?.setTextColor(white)
             tintMediaControls(white)
             mediaPlay?.setBackgroundResource(R.drawable.inv_bg_media_play_button)
         } else {
-            lastArtwork = null
-            if (glassBlur) {
-                applyGlassCardBackground(bodyCornerPx)
+            lastBlurredArt = null
+            if (glassBlur || !night) {
+                applyEmptyCardSurfaceBackground(bodyCornerPx)
             } else {
                 mediaBody?.setBackgroundResource(
                     when {
@@ -1038,11 +1081,9 @@ class InvMediaController(private val context: Context) {
                     }
                 )
             }
+            mediaBlurBg?.setImageDrawable(null)
             mediaBlurBg?.visibility = View.GONE
             mediaScrim?.visibility = View.GONE
-            mediaArt?.visibility = View.GONE
-            mediaPlaceholderIcon?.visibility = View.VISIBLE
-            mediaArtHolder?.setBackgroundResource(R.drawable.inv_bg_media_art_empty)
 
             val iconColor = if (hasSession) primaryText else ContextCompat.getColor(context, R.color.inv_icon_muted)
             mediaTitle?.setTextColor(primaryText)
@@ -1088,19 +1129,20 @@ class InvMediaController(private val context: Context) {
         }
     }
 
-    private fun applyGlassCardBackground(cornerRadiusPx: Float) {
-        val night = InvStyleHelper.isNightMode(context)
+    private fun applyEmptyCardSurfaceBackground(cornerRadiusPx: Float) {
+        val liveCtx = mediaBody?.context ?: rootView?.context ?: context
+        val night = InvStyleHelper.isNightMode(liveCtx)
         val fillColor = when {
-            night -> if (cosBorder) 0x24FFFFFF else 0x2EFFFFFF
-            else -> if (cosBorder) 0x66FFFFFF else 0x99FFFFFF.toInt()
+            glassBlur && night -> if (cosBorder) 0x24FFFFFF else 0x2EFFFFFF
+            glassBlur && !night -> if (cosBorder) 0x66FFFFFF else 0x99FFFFFF.toInt()
+            else -> InvStyleHelper.resolveSolidTileOffColor(liveCtx)
         }
-        val radius = if (cornerRadiusPx < 0f) InvStyleHelper.dp(context, 999f) else cornerRadiusPx
-        val rawBg = GradientDrawable().apply {
+        val radius = if (cornerRadiusPx < 0f) InvStyleHelper.dp(liveCtx, 999f) else cornerRadiusPx
+        mediaBody?.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(fillColor)
             cornerRadius = radius
         }
-        mediaBody?.background = rawBg
     }
 
     private fun updateStatusGlow(
@@ -1172,7 +1214,13 @@ class InvMediaController(private val context: Context) {
 
     private fun extractDominantColor(bitmap: Bitmap): Int {
         return try {
-            val scaled = Bitmap.createScaledBitmap(bitmap, 12, 12, true)
+            val swSource = if (bitmap.config == Bitmap.Config.HARDWARE) {
+                bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return 0xFF7B9CFF.toInt()
+            } else {
+                bitmap
+            }
+            val scaled = Bitmap.createScaledBitmap(swSource, 12, 12, true)
+            if (swSource !== bitmap) swSource.recycle()
             var rSum = 0L
             var gSum = 0L
             var bSum = 0L
@@ -1193,9 +1241,9 @@ class InvMediaController(private val context: Context) {
                     }
                 }
             }
+            if (scaled !== bitmap) scaled.recycle()
             if (count == 0) 0xFF7B9CFF.toInt()
             else Color.rgb((rSum / count).toInt(), (gSum / count).toInt(), (bSum / count).toInt())
-                .also { if (scaled !== bitmap) scaled.recycle() }
         } catch (_: Throwable) {
             0xFF7B9CFF.toInt()
         }

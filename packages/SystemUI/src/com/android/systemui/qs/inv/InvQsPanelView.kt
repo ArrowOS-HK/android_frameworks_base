@@ -285,6 +285,10 @@ class InvQsPanelView @JvmOverloads constructor(
             }
 
             val headerAlpha = ((clamped - 0.15f) / 0.55f).coerceIn(0f, 1f)
+            val headerVis = if (headerAlpha <= 0.005f) View.INVISIBLE else View.VISIBLE
+            if (headerNormal.visibility != headerVis) {
+                headerNormal.visibility = headerVis
+            }
             headerNormal.alpha = headerAlpha
             headerNormal.scaleX = 1f
             headerNormal.scaleY = 1f
@@ -416,8 +420,9 @@ class InvQsPanelView @JvmOverloads constructor(
     private fun applyThemeColors() {
         val dm = resources.displayMetrics
         val shortSide = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
-        val glass = config.qsGlassBlur
+        val glass = config.translucentTiles
         val cosBorder = config.cosTileBorder
+        val tileGlow = config.tileSpotlight
         val primaryTextInt = ContextCompat.getColor(context, R.color.inv_text_primary)
         val secondaryText = ContextCompat.getColor(context, R.color.inv_text_secondary)
         (invHeaderClock as? TextView)?.apply {
@@ -457,12 +462,8 @@ class InvQsPanelView @JvmOverloads constructor(
 
         val headerColors = InvStyleHelper.resolveTileSurfaceColors(context, config, active = false)
         listOf<View>(btnEdit, btnMore, btnReset, btnSettings).forEach { btn ->
-            if (glass || cosBorder) {
-                btn.background = InvStyleHelper.buildTileDrawable(context, headerColors, -1f, 0)
-            } else {
-                btn.setBackgroundResource(R.drawable.inv_bg_header_btn)
-            }
-            InvStyleHelper.applyCosBorder(btn, cosBorder, -1f)
+            btn.background = InvStyleHelper.buildTileDrawable(context, headerColors, -1f, 0)
+            InvStyleHelper.applyCosBorder(btn, tileGlow, -1f)
         }
         btnEdit.imageTintList = primaryIcon
         btnMore.imageTintList = primaryIcon
@@ -477,19 +478,19 @@ class InvQsPanelView @JvmOverloads constructor(
             val doneColors = InvStyleHelper.resolveColorOsTileColors(context, active = true, isWide = false)
             btnPanelSettings.background = InvStyleHelper.buildTileDrawable(context, headerColors, -1f, 0)
             (btnPanelSettings as? TextView)?.setTextColor(primaryTextInt)
-            InvStyleHelper.applyCosBorder(btnPanelSettings, true, -1f)
+            InvStyleHelper.applyCosBorder(btnPanelSettings, tileGlow, -1f)
 
             btnDone.background = InvStyleHelper.buildTileDrawable(context, doneColors, -1f, 0)
             (btnDone as? TextView)?.setTextColor(doneColors.iconColor)
-            InvStyleHelper.applyCosBorder(btnDone, true, -1f)
+            InvStyleHelper.applyCosBorder(btnDone, tileGlow, -1f)
         } else {
             btnPanelSettings.setBackgroundResource(R.drawable.inv_bg_btn_secondary_pill)
             (btnPanelSettings as? TextView)?.setTextColor(onAccent)
-            InvStyleHelper.applyCosBorder(btnPanelSettings, false, -1f)
+            InvStyleHelper.applyCosBorder(btnPanelSettings, tileGlow, -1f)
 
             btnDone.setBackgroundResource(R.drawable.inv_bg_btn_done)
             (btnDone as? TextView)?.setTextColor(onAccent)
-            InvStyleHelper.applyCosBorder(btnDone, false, -1f)
+            InvStyleHelper.applyCosBorder(btnDone, tileGlow, -1f)
         }
         refreshEditTabUi()
         applyResponsiveOrientation()
@@ -499,6 +500,7 @@ class InvQsPanelView @JvmOverloads constructor(
     private fun refreshEditTabUi() {
         val density = resources.displayMetrics.density
         val cosBorder = config.cosTileBorder
+        val tileGlow = config.tileSpotlight
         val headerColors = if (cosBorder) {
             InvStyleHelper.resolveTileSurfaceColors(context, config, active = false)
         } else {
@@ -519,14 +521,14 @@ class InvQsPanelView @JvmOverloads constructor(
             setColor(offBg)
             cornerRadius = 19f * density
         }
-        InvStyleHelper.applyCosBorder(editModeTabs, cosBorder, 19f * density)
+        InvStyleHelper.applyCosBorder(editModeTabs, tileGlow, 19f * density)
         fun styleSeg(view: TextView, selected: Boolean, radiusDp: Float) {
             view.background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.RECTANGLE
                 setColor(if (selected) accentBg else 0x00000000)
                 cornerRadius = radiusDp * density
             }
-            InvStyleHelper.applyCosBorder(view, cosBorder && selected, radiusDp * density)
+            InvStyleHelper.applyCosBorder(view, tileGlow && selected, radiusDp * density)
             view.setTextColor(if (selected) onAccent else secondaryText)
         }
         styleSeg(btnTabQs, !editingQqsTab, 16f)

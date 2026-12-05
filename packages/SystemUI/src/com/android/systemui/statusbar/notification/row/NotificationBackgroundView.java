@@ -104,7 +104,7 @@ public class NotificationBackgroundView extends View implements Dumpable {
             }
             drawable.setBounds(left, top, right, bottom);
             drawable.draw(canvas);
-            if (isCosGlassActive() && mBottomAmountClips && mTintColor == 0) {
+            if (isCosEdgeGlowActive() && mBottomAmountClips && mTintColor == 0) {
                 final float density = getResources().getDisplayMetrics().density;
                 if (mCosBorder == null) {
                     mCosBorder = new CosTileBorderDrawable(density);
@@ -119,8 +119,12 @@ public class NotificationBackgroundView extends View implements Dumpable {
         }
     }
 
-    private boolean isCosGlassActive() {
-        return InvStyleHelper.isGlassBlurActive(mContext) && TileUtils.isInvQsEnabled(mContext);
+    private boolean isCosTranslucentActive() {
+        return InvStyleHelper.isTranslucentTilesActive(mContext) && TileUtils.isInvQsEnabled(mContext);
+    }
+
+    private boolean isCosEdgeGlowActive() {
+        return InvStyleHelper.isTileSpotlightActive(mContext) && TileUtils.isInvQsEnabled(mContext);
     }
 
     @Override
@@ -178,7 +182,7 @@ public class NotificationBackgroundView extends View implements Dumpable {
                     && ((LayerDrawable) mBackground).getNumberOfLayers() > 0) {
                 Drawable base = ((LayerDrawable) mBackground).getDrawable(0);
                 if (base instanceof GradientDrawable) {
-                    if (tintColor == 0 && isCosGlassActive()) {
+                    if (tintColor == 0 && isCosTranslucentActive()) {
                         boolean night = InvStyleHelper.isNightMode(mContext);
                         ((GradientDrawable) base).setColor(night ? 0x6B1C1E26 : 0xCCFFFFFF);
                     } else if (tintColor == 0) {

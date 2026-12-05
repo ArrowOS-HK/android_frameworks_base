@@ -4599,7 +4599,7 @@ public final class NotificationPanelViewController implements Dumpable {
         public void onTuningChanged(String key, String newValue) {
             if (STATUS_BAR_QUICK_QS_PULLDOWN.equals(key)) {
                 mQsController.setOneFingerQsIntercept(
-                        TunerService.parseIntegerSwitch(newValue, true));
+                        TunerService.parseIntegerSwitch(newValue, false));
             } else if (ISLAND_NOTIFICATION.equals(key)) {
                 mUseIslandNotification = TunerService.parseIntegerSwitch(newValue, false);
                 mNotifIsland.setIslandEnabled(mUseIslandNotification);

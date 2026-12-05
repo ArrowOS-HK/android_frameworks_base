@@ -273,31 +273,16 @@ class InvSlidersController(private val context: Context) {
         val flatCut = sliderStyle == InvSliderStyle.COLOROS_PILL_FLAT ||
             sliderStyle == InvSliderStyle.COLOROS_ROUNDED_FLAT
 
-        if (cfg.qsGlassBlur || sliderStyle != InvSliderStyle.DEFAULT || cfg.gradientEnabled ||
-            cosBorder || cfg.sliderStrokeStyle || cfg.tileShape == InvTileShape.ROUNDED_SQUARE
-        ) {
-            binding.body.background = InvStyleHelper.buildFlatSliderTrackDrawable(context, cfg, cornerPx)
-            binding.fill.background = InvStyleHelper.buildSliderFillDrawable(
-                context = context,
-                config = cfg,
-                vertical = binding.vertical,
-                cornerRadiusPx = cornerPx,
-                flatCut = flatCut
-            )
-        } else {
-            binding.body.setBackgroundResource(
-                if (square) R.drawable.inv_bg_slider_track_square else R.drawable.inv_bg_slider_track
-            )
-            val fillRes = when {
-                binding.vertical && square -> R.drawable.inv_bg_slider_fill_vertical_square
-                binding.vertical -> R.drawable.inv_bg_slider_fill_vertical
-                square -> R.drawable.inv_bg_slider_fill_square
-                else -> R.drawable.inv_bg_slider_fill
-            }
-            binding.fill.setBackgroundResource(fillRes)
-        }
+        binding.body.background = InvStyleHelper.buildFlatSliderTrackDrawable(context, cfg, cornerPx)
+        binding.fill.background = InvStyleHelper.buildSliderFillDrawable(
+            context = context,
+            config = cfg,
+            vertical = binding.vertical,
+            cornerRadiusPx = cornerPx,
+            flatCut = flatCut
+        )
 
-        InvStyleHelper.applyCosBorder(binding.body, cosBorder, cornerPx)
+        InvStyleHelper.applyCosBorder(binding.body, cfg.tileSpotlight, cornerPx)
     }
 
     private fun freezeForEdit(binding: SliderBinding) {

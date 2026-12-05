@@ -478,15 +478,20 @@ public class QSFragment extends LifecycleFragment implements QS, CommandQueue.Ca
         mHeader.setExpanded((keyguardShowing && !mHeaderAnimating && !mShowCollapsedOnKeyguard)
                 || (mQsExpanded && !mStackScrollerOverscrolling), mQuickQSPanelController);
         boolean invQs = TileUtils.isInvQsEnabled(getContext());
+        boolean isLandscape = getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
+        boolean hideFooterActions = invQs || isLandscape;
         boolean qsPanelVisible = !mQsDisabled && expandVisually;
         boolean footerVisible = !invQs && qsPanelVisible && (mQsExpanded || !keyguardShowing
                 || mHeaderAnimating || mShowCollapsedOnKeyguard);
         mFooter.setVisibility(footerVisible ? View.VISIBLE : View.INVISIBLE);
+        boolean footerActionsVisible = !hideFooterActions && footerVisible;
         if (mFooterActionsRoot != null) {
             mFooterActionsRoot.setVisibility(
-                    invQs ? View.GONE : (footerVisible ? View.VISIBLE : View.INVISIBLE));
+                    hideFooterActions ? View.GONE
+                            : (footerActionsVisible ? View.VISIBLE : View.INVISIBLE));
         }
-        mQSFooterActionsViewModel.onVisibilityChangeRequested(footerVisible);
+        mQSFooterActionsViewModel.onVisibilityChangeRequested(footerActionsVisible);
         mFooter.setExpanded((keyguardShowing && !mHeaderAnimating && !mShowCollapsedOnKeyguard)
                 || (mQsExpanded && !mStackScrollerOverscrolling));
         mQSPanelController.setVisibility(qsPanelVisible ? View.VISIBLE : View.INVISIBLE);
@@ -883,7 +888,9 @@ public class QSFragment extends LifecycleFragment implements QS, CommandQueue.Ca
         mQSPanelScrollView.setVisibility(!customizing ? View.VISIBLE : View.INVISIBLE);
         if (customizing) {
             mFooter.setVisibility(View.INVISIBLE);
-            if (mFooterActionsRoot != null && !TileUtils.isInvQsEnabled(getContext())) {
+            if (mFooterActionsRoot != null && !TileUtils.isInvQsEnabled(getContext())
+                    && getResources().getConfiguration().orientation
+                            != Configuration.ORIENTATION_LANDSCAPE) {
                 mFooterActionsRoot.setVisibility(View.INVISIBLE);
             }
             mQSFooterActionsViewModel.onVisibilityChangeRequested(false);

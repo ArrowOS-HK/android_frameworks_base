@@ -1538,10 +1538,10 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                 && InvStyleHelper.isCosThemeActive(ctx)
                 && !InvStyleHelper.isNightMode(ctx);
         int background = cosLight
-                ? 0xFFF0F2F7
+                ? 0xFFE9EDF3
                 : Utils.getColorAttr(ctx, android.R.attr.colorBackgroundFloating).getDefaultColor();
         int surfaceBackground = cosLight
-                ? 0xFFF0F2F7
+                ? 0xFFE6EAF0
                 : Utils.getColorAttr(ctx, com.android.internal.R.attr.colorSurfaceHeader).getDefaultColor();
         int accent = Utils.getColorAccent(ctx).getDefaultColor();
 

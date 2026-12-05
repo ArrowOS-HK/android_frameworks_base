@@ -308,6 +308,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
      * If {@code true}, the header background will disappear when expanded.
      */
     private boolean mShowGroupBackgroundWhenExpanded;
+    private boolean mLastCompactApplied;
 
     private OnClickListener mExpandClickListener = new OnClickListener() {
         @Override
@@ -630,6 +631,18 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         // UiMode or Theme change, we have to propagate to our child views.
         updateBackgroundColorsOfSelf();
         updateBackgroundForGroupState();
+        final boolean compact = InvStyleHelper.isCompactStyleActive(mContext)
+                && TileUtils.isInvQsEnabled(mContext);
+        for (NotificationContentView l : mLayouts) {
+            l.refreshCompactLayout();
+        }
+        if (compact != mLastCompactApplied) {
+            mLastCompactApplied = compact;
+            requestLayout();
+            if (!isUserLocked()) {
+                notifyHeightChanged(false /* needsAnimation */);
+            }
+        }
         if (mIsSummaryWithChildren) {
             for (ExpandableNotificationRow child : mChildrenContainer.getAttachedChildren()) {
                 child.updateBackgroundColors();
@@ -3282,7 +3295,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
      * Updates the parent and children backgrounds in a group based on the expansion state.
      */
     public void updateBackgroundForGroupState() {
-        final boolean cosGlass = InvStyleHelper.isGlassBlurActive(mContext)
+        final boolean cosGlass = InvStyleHelper.isTranslucentTilesActive(mContext)
                 && TileUtils.isInvQsEnabled(mContext);
         if (mIsSummaryWithChildren) {
             // Keep one continuous outer ColorOS glass card + border wrapping the entire

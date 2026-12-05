@@ -531,7 +531,7 @@ public class MediaOutputController implements LocalMediaManager.DeviceCallback,
     }
 
     public int getColorConnectedItemBackground() {
-        if (TileUtils.isInvQsEnabled(mContext) && InvStyleHelper.isGlassBlurActive(mContext)) {
+        if (TileUtils.isInvQsEnabled(mContext) && InvStyleHelper.isTranslucentTilesActive(mContext)) {
             return InvStyleHelper.isNightMode(mContext) ? 0x552E445E : 0x443B6CA8;
         }
         return mColorConnectedItemBackground;
@@ -558,7 +558,7 @@ public class MediaOutputController implements LocalMediaManager.DeviceCallback,
     }
 
     public int getColorItemBackground() {
-        if (TileUtils.isInvQsEnabled(mContext) && InvStyleHelper.isGlassBlurActive(mContext)) {
+        if (TileUtils.isInvQsEnabled(mContext) && InvStyleHelper.isTranslucentTilesActive(mContext)) {
             return InvStyleHelper.isNightMode(mContext) ? 0x22FFFFFF : 0x16000000;
         }
         return mColorItemBackground;

@@ -110,7 +110,7 @@ class InvPanelSettingsSheet(
             } else {
                 sheetTarget.setBackgroundResource(R.drawable.inv_bg_panel_bottom_sheet)
             }
-            if (config.cosTileBorder) {
+            if (config.tileSpotlight) {
                 val density = context.resources.displayMetrics.density
                 val rim = (sheetTarget.foreground as? com.android.systemui.common.ui.drawable.CosTileBorderDrawable)
                     ?: com.android.systemui.common.ui.drawable.CosTileBorderDrawable(density).also {
@@ -138,23 +138,36 @@ class InvPanelSettingsSheet(
         applySheetGlass()
 
         val chipRefreshers = mutableListOf<() -> Unit>()
+        var updatingSwitches = false
         fun notifyAndRefreshAll() {
             applySheetGlass()
-            chipRefreshers.forEach { it() }
+            updatingSwitches = true
+            try {
+                chipRefreshers.forEach { it() }
+            } finally {
+                updatingSwitches = false
+            }
             onChanged()
         }
 
-        fun bindSwitch(id: Int, checked: Boolean, setter: (Boolean) -> Unit) {
+        fun bindSwitch(id: Int, getter: () -> Boolean, setter: (Boolean) -> Unit) {
             val sw = sheet.findViewById<Switch>(id) ?: return
-            sw.isChecked = checked
+            sw.isChecked = getter()
             sw.setOnCheckedChangeListener { _, isChecked ->
+                if (updatingSwitches) return@setOnCheckedChangeListener
                 setter(isChecked)
                 notifyAndRefreshAll()
+            }
+            chipRefreshers += {
+                val target = getter()
+                if (sw.isChecked != target) {
+                    sw.isChecked = target
+                }
             }
         }
 
         // Blur & Glass
-        bindSwitch(R.id.switch_glass_blur, config.qsGlassBlur) { config.qsGlassBlur = it }
+        bindSwitch(R.id.switch_glass_blur, { config.qsGlassBlur }) { config.qsGlassBlur = it }
         chipRefreshers += bindChipSelector(
             options = listOf(
                 sheet.findViewById<TextView>(R.id.btn_blur_soft) to 20,
@@ -195,11 +208,25 @@ class InvPanelSettingsSheet(
                 }
             }
         )
-        bindSwitch(R.id.switch_cos_border, config.cosTileBorder) {
-            config.cosTileBorder = it
+        bindSwitch(R.id.switch_translucent_tiles, { config.translucentTiles }) {
+            config.translucentTiles = it
+        }
+        bindSwitch(R.id.switch_tile_spotlight, { config.tileSpotlight }) {
+            config.tileSpotlight = it
         }
 
         // Tiles & Layout
+        chipRefreshers += bindChipSelector(
+            options = listOf(
+                sheet.findViewById<TextView>(R.id.btn_tile_style_default) to false,
+                sheet.findViewById<TextView>(R.id.btn_tile_style_cos) to true
+            ),
+            current = { config.cosTileBorder },
+            onSelect = {
+                config.cosTileBorder = it
+                notifyAndRefreshAll()
+            }
+        )
         chipRefreshers += bindChipSelector(
             options = listOf(
                 sheet.findViewById<TextView>(R.id.btn_shape_pill) to InvTileShape.PILL,
@@ -213,9 +240,9 @@ class InvPanelSettingsSheet(
                 notifyAndRefreshAll()
             }
         )
-        bindSwitch(R.id.switch_labels, config.showLabels) { config.showLabels = it }
-        bindSwitch(R.id.switch_compact_style, config.compactStyle) { config.compactStyle = it }
-        bindSwitch(R.id.switch_data_usage, config.showDataUsage) { config.showDataUsage = it }
+        bindSwitch(R.id.switch_labels, { config.showLabels }) { config.showLabels = it }
+        bindSwitch(R.id.switch_compact_style, { config.compactStyle }) { config.compactStyle = it }
+        bindSwitch(R.id.switch_data_usage, { config.showDataUsage }) { config.showDataUsage = it }
 
         // Sliders & Media
         chipRefreshers += bindChipSelector(
@@ -230,7 +257,7 @@ class InvPanelSettingsSheet(
                 notifyAndRefreshAll()
             }
         )
-        bindSwitch(R.id.switch_slider_pct, config.showSliderPercentage) { config.showSliderPercentage = it }
+        bindSwitch(R.id.switch_slider_pct, { config.showSliderPercentage }) { config.showSliderPercentage = it }
 
         chipRefreshers += bindChipSelector(
             options = listOf(
@@ -243,7 +270,7 @@ class InvPanelSettingsSheet(
                 notifyAndRefreshAll()
             }
         )
-        bindSwitch(R.id.switch_media_glow, config.mediaStatusGlow) { config.mediaStatusGlow = it }
+        bindSwitch(R.id.switch_media_glow, { config.mediaStatusGlow }) { config.mediaStatusGlow = it }
 
         dlg.setOnDismissListener { dialog = null }
         dialog = dlg
@@ -269,7 +296,7 @@ class InvPanelSettingsSheet(
     ): () -> Unit {
         fun refresh() {
             val selectedValue = current()
-            val cosBorder = config.cosTileBorder
+            val cosBorder = config.tileSpotlight
             options.forEach { (btn, value) ->
                 if (btn == null) return@forEach
                 val selected = (selectedValue == value)
