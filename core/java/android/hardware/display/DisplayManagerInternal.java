@@ -22,15 +22,19 @@ import android.companion.virtual.IVirtualDevice;
 import android.graphics.Point;
 import android.hardware.SensorManager;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.PowerManager;
 import android.util.IntArray;
 import android.util.Slog;
 import android.util.SparseArray;
 import android.view.Display;
 import android.view.DisplayInfo;
+import android.view.Surface;
 import android.view.SurfaceControl;
 import android.view.SurfaceControl.Transaction;
 import android.window.DisplayWindowPolicyController;
+
+import com.libremobileos.freeform.ILMOFreeformDisplayCallback;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -67,6 +71,24 @@ public abstract class DisplayManagerInternal {
     public abstract int createVirtualDisplay(VirtualDisplayConfig config,
             IVirtualDisplayCallback callback, IVirtualDevice virtualDevice,
             DisplayWindowPolicyController dwpc, String packageName);
+
+    /**
+     * Create a freeform display device via LMOFreeformDisplayAdapter.
+     */
+    public abstract void createFreeformLocked(String name, ILMOFreeformDisplayCallback callback,
+            int width, int height, int densityDpi, boolean secure, boolean ownContentOnly,
+            boolean shouldShowSystemDecorations, Surface surface, float refreshRate,
+            long presentationDeadlineNanos);
+
+    /**
+     * Resize a freeform display device.
+     */
+    public abstract void resizeFreeform(IBinder appToken, int width, int height, int densityDpi);
+
+    /**
+     * Release a freeform display device.
+     */
+    public abstract void releaseFreeform(IBinder appToken);
 
     /**
      * Called by the power manager to request a new power state.
