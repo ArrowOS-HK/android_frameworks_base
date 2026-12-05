@@ -34,8 +34,6 @@ import android.system.keystore2.KeyMetadata;
 import android.system.keystore2.ResponseCode;
 import android.util.Log;
 
-import com.android.internal.util.arrow.KeyboxImitationHooks;
-
 import java.util.Calendar;
 import java.util.Collection;
 
@@ -149,24 +147,6 @@ public class KeyStoreSecurityLevel {
             throws KeyStoreException {
         StrictMode.noteDiskWrite();
 
-        int algorithm = -1;
-        byte[] attestationChallenge = null;
-
-        for (KeyParameter kp : args) {
-            switch (kp.tag) {
-		case Tag.ALGORITHM:
-		algorithm = kp.value.getAlgorithm();
-		break;
-		case Tag.ATTESTATION_CHALLENGE:
-		attestationChallenge = kp.value.getBlob();
-		break;
-            }
-        }
-
-        KeyboxImitationHooks.putAlgo(algorithm);
-        KeyboxImitationHooks.setAttestationFlag(attestationChallenge != null);
-        KeyboxImitationHooks.setAttestKeyFlag(attestationKey != null);
-
         return handleExceptions(() -> mSecurityLevel.generateKey(
                 descriptor, attestationKey, args.toArray(new KeyParameter[args.size()]),
                 flags, entropy));
@@ -244,9 +224,5 @@ public class KeyStoreSecurityLevel {
         if (wasInterrupted) {
             Thread.currentThread().interrupt();
         }
-    }
-
-    public IKeystoreSecurityLevel getBinderInterface() {
-        return mSecurityLevel;
     }
 }
