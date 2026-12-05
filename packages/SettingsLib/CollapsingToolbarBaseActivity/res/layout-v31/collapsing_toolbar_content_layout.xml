@@ -26,8 +26,10 @@
         android:outlineAmbientShadowColor="@android:color/transparent"
         android:outlineSpotShadowColor="@android:color/transparent"
         android:background="@color/settingslib_colorSurfaceHeader"
+        android:stateListAnimator="@null"
         android:translationZ="1dp"
         app:elevation="0dp"
+        app:liftOnScroll="false"
         android:theme="@style/Theme.CollapsingToolbar.Settings">
 
         <com.google.android.material.appbar.CollapsingToolbarLayout
