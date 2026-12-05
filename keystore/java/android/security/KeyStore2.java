@@ -32,8 +32,6 @@ import android.system.keystore2.KeyEntryResponse;
 import android.system.keystore2.ResponseCode;
 import android.util.Log;
 
-import com.android.internal.util.arrow.KeyboxImitationHooks;
-
 import java.util.Calendar;
 
 /**
@@ -261,11 +259,6 @@ public class KeyStore2 {
     public KeyEntryResponse getKeyEntry(@NonNull KeyDescriptor descriptor)
             throws KeyStoreException {
         StrictMode.noteDiskRead();
-
-        KeyEntryResponse response = KeyboxImitationHooks.onGetKeyEntry(descriptor);
-        if (response != null) {
-            return response;
-        }
 
         return handleRemoteExceptionWithRetry((service) -> service.getKeyEntry(descriptor));
     }
