@@ -110,6 +110,7 @@ class InvControlGridBinder(
     private data class TileHolder(val tile: QSTile, val callback: QSTile.Callback)
     private data class UnifiedDragPayload(val token: String, val scope: InvGridScope)
     private val tileHolders = mutableListOf<TileHolder>()
+    private val extraTiles = LinkedHashMap<String, QSTile>()
     private var customImageView: InvGifImageView? = null
     private var customNameTitle: TextView? = null
     private var customNameSubtitle: TextView? = null
@@ -432,7 +433,92 @@ class InvControlGridBinder(
     }
 
     fun bindHost(host: QSHost?) {
+        if (qsHost !== host) {
+            releaseExtraTiles()
+        }
         qsHost = host
+    }
+
+    fun releaseExtraTiles() {
+        extraTiles.values.forEach { tile ->
+            try {
+                tile.removeCallbacks()
+                tile.setListening(this, false)
+                tile.destroy()
+            } catch (_: Throwable) {
+            }
+        }
+        extraTiles.clear()
+    }
+
+    private fun resolveTilesBySpec(hostSpecs: List<String>, qqsOnly: Boolean = false): Map<String, QSTile> {
+        val host = qsHost ?: return emptyMap()
+        val hostMap = host.tiles.associateBy { it.tileSpec }
+        if (!config.hasMigratedScopes() && hostMap.isEmpty()) {
+            return emptyMap()
+        }
+        val wantedTokens = if (qqsOnly) {
+            config.getScopeItems(InvGridScope.QQS, hostSpecs)
+        } else if (config.hasMigratedScopes()) {
+            config.getScopeItems(InvGridScope.QS_PINNED) +
+                config.getScopeItems(InvGridScope.QS_TILES) +
+                config.getScopeItems(InvGridScope.QQS, hostSpecs)
+        } else {
+            emptyList()
+        }
+        val wantedSpecs = wantedTokens
+            .mapNotNull { InvPanelConfig.parseTileSpec(it) }
+            .toSet()
+        val combined = LinkedHashMap<String, QSTile>(hostMap.size + wantedSpecs.size)
+        combined.putAll(hostMap)
+
+        val iter = extraTiles.entries.iterator()
+        while (iter.hasNext()) {
+            val (spec, tile) = iter.next()
+            if (hostMap.containsKey(spec) || !wantedSpecs.contains(spec)) {
+                try {
+                    tile.removeCallbacks()
+                    tile.setListening(this, false)
+                    tile.destroy()
+                } catch (_: Throwable) {
+                }
+                iter.remove()
+            }
+        }
+
+        for (spec in wantedSpecs) {
+            if (combined.containsKey(spec)) continue
+            var tile = extraTiles[spec]
+            if (tile != null && !tile.isAvailable) {
+                try {
+                    tile.removeCallbacks()
+                    tile.setListening(this, false)
+                    tile.destroy()
+                } catch (_: Throwable) {
+                }
+                extraTiles.remove(spec)
+                tile = null
+            }
+            if (tile == null) {
+                tile = try {
+                    host.createTile(spec)?.also { created ->
+                        created.setTileSpec(spec)
+                        if (!created.isAvailable) {
+                            created.destroy()
+                        }
+                    }?.takeIf { it.isAvailable }
+                } catch (_: Throwable) {
+                    null
+                }
+                if (tile != null) {
+                    extraTiles[spec] = tile
+                }
+            }
+            if (tile != null) {
+                combined[spec] = tile
+            }
+        }
+        return combined
     }
 
     @JvmOverloads
@@ -452,8 +538,9 @@ class InvControlGridBinder(
         val gap = config.computeGridGapPx(hostWidth, cols)
         val activeScope = scope ?: if (qqsMode) InvGridScope.QQS else InvGridScope.QS_PINNED
         val showLabels = if (qqsMode || activeScope == InvGridScope.QQS) false else config.showLabels
-        val hostTilesBySpec = qsHost?.tiles?.associateBy { it.tileSpec }.orEmpty()
-        val hostSpecs = hostTilesBySpec.keys.toList()
+        val rawHostSpecs = qsHost?.tiles?.map { it.tileSpec }.orEmpty()
+        val hostTilesBySpec = resolveTilesBySpec(rawHostSpecs, qqsOnly = qqsMode || activeScope == InvGridScope.QQS)
+        val hostSpecs = rawHostSpecs
         fun filterValid(raw: List<String>): List<String> = raw.filter { token ->
             InvPanelConfig.parseControlId(token) != null ||
                 hostTilesBySpec.containsKey(InvPanelConfig.parseTileSpec(token))
@@ -993,8 +1080,9 @@ class InvControlGridBinder(
         val gap = config.computeGridGapPx(grid.width.takeIf { it > 0 } ?: 0, cols)
         val halfGap = gap / 2
         val showLabels = if (isQqsScope) false else config.showLabels
-        val hostTilesBySpec = qsHost?.tiles?.associateBy { it.tileSpec }.orEmpty()
-        val items = config.getScopeItems(scope, hostTilesBySpec.keys.toList()).filter { token ->
+        val rawHostSpecs = qsHost?.tiles?.map { it.tileSpec }.orEmpty()
+        val hostTilesBySpec = resolveTilesBySpec(rawHostSpecs, qqsOnly = isQqsScope)
+        val items = config.getScopeItems(scope, rawHostSpecs).filter { token ->
             InvPanelConfig.parseControlId(token) != null ||
                 hostTilesBySpec.containsKey(InvPanelConfig.parseTileSpec(token))
         }
@@ -2241,8 +2329,9 @@ class InvControlGridBinder(
     }
 
     private fun fitsQqsAfterResize(cols: Int): Boolean {
-        val hostTilesBySpec = qsHost?.tiles?.associateBy { it.tileSpec }.orEmpty()
-        val items = config.getScopeItems(InvGridScope.QQS, hostTilesBySpec.keys.toList()).filter { t ->
+        val rawHostSpecs = qsHost?.tiles?.map { it.tileSpec }.orEmpty()
+        val hostTilesBySpec = resolveTilesBySpec(rawHostSpecs, qqsOnly = true)
+        val items = config.getScopeItems(InvGridScope.QQS, rawHostSpecs).filter { t ->
             InvPanelConfig.parseControlId(t) != null || hostTilesBySpec.containsKey(InvPanelConfig.parseTileSpec(t))
         }
         return config.fitsInQqsRows(items, cols, config.qqsControlCount)

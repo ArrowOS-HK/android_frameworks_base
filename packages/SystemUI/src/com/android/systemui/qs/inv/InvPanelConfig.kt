@@ -630,11 +630,21 @@ class InvPanelConfig(private val context: Context) {
         return cleanPinned to cleanTiles
     }
 
+    fun hasMigratedScopes(): Boolean =
+        prefs.contains(KEY_PINNED_ITEMS) && prefs.contains(KEY_QS_TILES)
+
     fun getScopeItems(scope: InvGridScope, fallbackTileSpecs: List<String> = emptyList()): List<String> {
         if (scope == InvGridScope.QQS) {
             return getUnifiedItems(fallbackTileSpecs, qqs = true)
         }
-        ensureSplitQsScopesMigrated(fallbackTileSpecs)
+        if (!ensureSplitQsScopesMigrated(fallbackTileSpecs)) {
+            val transient = getUnifiedItems(emptyList(), qqs = false)
+            return if (scope == InvGridScope.QS_PINNED) {
+                transient.filter { parseControlId(it) != null }
+            } else {
+                transient.filter { parseControlId(it) == null }
+            }
+        }
         val (cleanPinned, cleanTiles) = sanitizeSplitQsScopes()
         return if (scope == InvGridScope.QS_PINNED) cleanPinned else cleanTiles
     }
@@ -724,8 +734,13 @@ class InvPanelConfig(private val context: Context) {
         return true
     }
 
-    private fun ensureSplitQsScopesMigrated(fallbackTileSpecs: List<String> = emptyList()) {
-        if (prefs.contains(KEY_PINNED_ITEMS) && prefs.contains(KEY_QS_TILES)) return
+    private fun ensureSplitQsScopesMigrated(fallbackTileSpecs: List<String> = emptyList()): Boolean {
+        if (hasMigratedScopes()) return true
+        // Wait until QSTileHost populates default/user tiles before persisting split scopes,
+        // otherwise pre-host layout passes lock KEY_QS_TILES to empty and wipe AOSP default tiles.
+        if (!prefs.contains(KEY_UNIFIED_ITEMS) && fallbackTileSpecs.isEmpty()) {
+            return false
+        }
         val all = getUnifiedItems(fallbackTileSpecs, qqs = false)
         val pinned = all.filter { parseControlId(it) != null }
         val tiles = all.filter { parseControlId(it) == null }
@@ -733,6 +748,7 @@ class InvPanelConfig(private val context: Context) {
             .putString(KEY_PINNED_ITEMS, pinned.joinToString(","))
             .putString(KEY_QS_TILES, tiles.joinToString(","))
             .apply()
+        return true
     }
 
     private fun syncUnifiedLegacySnapshot() {

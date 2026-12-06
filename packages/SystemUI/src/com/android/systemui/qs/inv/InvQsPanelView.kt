@@ -76,7 +76,7 @@ class InvQsPanelView @JvmOverloads constructor(
     private val catalogLoader = InvTileCatalogLoader(context)
     private var settingsSheet: InvPanelSettingsSheet? = null
     private val blurPrefListener = Runnable {
-        if (isAttachedToWindow) {
+        if (isAttachedToWindow && TileUtils.isInvQsEnabled(context)) {
             applyThemeColors()
             rebuildPanel()
         }
@@ -86,7 +86,6 @@ class InvQsPanelView @JvmOverloads constructor(
     private var editingQqsTab = false
     private var blockVisibilityChanges = false
     private var isListening = false
-    private var pendingHostSyncTarget: List<String>? = null
     private var lastExpansion = 0f
     private var lastBuiltCols = 0
     private var lastBuiltWidth = 0
@@ -120,17 +119,13 @@ class InvQsPanelView @JvmOverloads constructor(
 
     private val hostCallback = QSHost.Callback {
         handler.post {
-            val hostSpecs = qsHost?.tiles?.map { it.tileSpec }.orEmpty()
-            val pending = pendingHostSyncTarget
-            if (pending != null) {
-                if (hostSpecs == pending) {
-                    pendingHostSyncTarget = null
-                } else {
-                    rebuildPanel()
-                    return@post
-                }
+            if (!TileUtils.isInvQsEnabled(context)) {
+                return@post
             }
-            config.syncExternalHostTiles(hostSpecs)
+            val hostSpecs = qsHost?.tiles?.map { it.tileSpec }.orEmpty()
+            if (!config.hasMigratedScopes() && hostSpecs.isNotEmpty()) {
+                config.syncExternalHostTiles(hostSpecs)
+            }
             rebuildPanel()
         }
     }
@@ -199,7 +194,9 @@ class InvQsPanelView @JvmOverloads constructor(
             }
         }
         applyResponsiveOrientation()
-        rebuildPanel()
+        if (TileUtils.isInvQsEnabled(context)) {
+            rebuildPanel()
+        }
     }
 
     fun bindHost(host: QSHost?) {
@@ -210,10 +207,12 @@ class InvQsPanelView @JvmOverloads constructor(
         if (isAttachedToWindow && host != null) {
             host.addCallback(hostCallback)
         }
+        if (!TileUtils.isInvQsEnabled(context)) {
+            return
+        }
         val hostSpecs = host?.tiles?.map { it.tileSpec }.orEmpty()
-        if (hostSpecs.isNotEmpty()) {
-            config.getUnifiedItems(hostSpecs)
-            syncUnifiedToHost()
+        if (hostSpecs.isNotEmpty() && !config.hasMigratedScopes()) {
+            config.syncExternalHostTiles(hostSpecs)
         }
         rebuildPanel()
     }
@@ -352,6 +351,9 @@ class InvQsPanelView @JvmOverloads constructor(
         InvStyleHelper.registerHeaderAnchor(headerNormal, btnEdit, findScrollViewAncestor())
         qsHost?.addCallback(hostCallback)
         registerCustomContentObservers()
+        if (!TileUtils.isInvQsEnabled(context)) {
+            return
+        }
         val curCustomImg = Settings.System.getStringForUser(
             context.contentResolver,
             "invos_qs_custom_image",
@@ -362,7 +364,7 @@ class InvQsPanelView @JvmOverloads constructor(
         }
         rebuildPanel()
         applyThemeColors()
-        if (isShown && TileUtils.isInvQsEnabled(context)) {
+        if (isShown) {
             setListening(true)
         }
     }
@@ -376,6 +378,7 @@ class InvQsPanelView @JvmOverloads constructor(
         catalogLoader.cancel()
         settingsSheet?.dismiss()
         setListening(false)
+        controlGrid.releaseExtraTiles()
         qsHost?.removeCallback(hostCallback)
         InvStyleHelper.unregisterBlurListener(blurPrefListener)
         configController.removeCallback(this)
@@ -391,6 +394,7 @@ class InvQsPanelView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        if (!TileUtils.isInvQsEnabled(context)) return
         if (w > 0 && w != oldw) {
             val availCols = config.computeAutoColumns(controlsHost.width)
             if (availCols != lastBuiltCols || controlsHost.width != lastBuiltWidth) {
@@ -400,6 +404,7 @@ class InvQsPanelView @JvmOverloads constructor(
     }
 
     override fun onConfigChanged(newConfig: Configuration?) {
+        if (!TileUtils.isInvQsEnabled(context)) return
         applyResponsiveOrientation()
         applyThemeColors()
         rebuildPanel()
@@ -407,12 +412,14 @@ class InvQsPanelView @JvmOverloads constructor(
 
     override fun onThemeChanged() {
         settingsSheet?.dismiss()
+        if (!TileUtils.isInvQsEnabled(context)) return
         applyThemeColors()
         rebuildPanel()
     }
 
     override fun onUiModeChanged() {
         settingsSheet?.dismiss()
+        if (!TileUtils.isInvQsEnabled(context)) return
         applyThemeColors()
         rebuildPanel()
     }
@@ -562,7 +569,6 @@ class InvQsPanelView @JvmOverloads constructor(
         btnEdit.setOnLongClickListener {
             if (isAttachedToWindow) {
                 val sheet = settingsSheet ?: InvPanelSettingsSheet(context, config) {
-                    syncUnifiedToHost()
                     applyThemeColors()
                     rebuildPanel()
                 }.also { settingsSheet = it }
@@ -625,7 +631,6 @@ class InvQsPanelView @JvmOverloads constructor(
         btnPanelSettings.setOnClickListener {
             if (!isAttachedToWindow) return@setOnClickListener
             val sheet = settingsSheet ?: InvPanelSettingsSheet(context, config) {
-                syncUnifiedToHost()
                 applyThemeColors()
                 rebuildPanel()
             }.also { settingsSheet = it }
@@ -638,7 +643,6 @@ class InvQsPanelView @JvmOverloads constructor(
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
             config.resetDefaults(defaultSpecs)
-            syncUnifiedToHost()
             applyThemeColors()
             rebuildPanel()
         }
@@ -707,15 +711,6 @@ class InvQsPanelView @JvmOverloads constructor(
         }
     }
 
-    private fun syncUnifiedToHost() {
-        val host = qsHost ?: return
-        val prev = host.tiles.map { it.tileSpec }
-        val target = config.buildHostTileSpecsForUnified()
-        if (target == prev || target.isEmpty()) return
-        pendingHostSyncTarget = target
-        host.changeTilesByUser(prev, target)
-    }
-
     private fun rebuildPanel() {
         catalogLoader.cancel()
         val sidePadPx = config.computeSidePaddingPx()
@@ -755,7 +750,6 @@ class InvQsPanelView @JvmOverloads constructor(
                 scope = InvGridScope.QQS,
                 clearBindings = true
             ) {
-                syncUnifiedToHost()
                 rebuildPanel()
             }
         } else if (isEditMode) {
@@ -765,7 +759,6 @@ class InvQsPanelView @JvmOverloads constructor(
                 scope = InvGridScope.QS_PINNED,
                 clearBindings = true
             ) {
-                syncUnifiedToHost()
                 rebuildPanel()
             }
             controlGrid.rebuild(
@@ -774,7 +767,6 @@ class InvQsPanelView @JvmOverloads constructor(
                 scope = InvGridScope.QS_TILES,
                 clearBindings = false
             ) {
-                syncUnifiedToHost()
                 rebuildPanel()
             }
         } else {
@@ -784,7 +776,6 @@ class InvQsPanelView @JvmOverloads constructor(
                 editMode = false,
                 clearBindings = true
             ) {
-                syncUnifiedToHost()
                 rebuildPanel()
             }
         }
@@ -929,7 +920,6 @@ class InvQsPanelView @JvmOverloads constructor(
                 }
             }
             if (config.addScopeItem(destScope, token, hostSpecs)) {
-                syncUnifiedToHost()
                 rebuildPanel()
             }
         }

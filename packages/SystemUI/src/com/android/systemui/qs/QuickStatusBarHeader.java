@@ -116,6 +116,9 @@ public class QuickStatusBarHeader extends FrameLayout {
             mInvHostCallbackRegistered = false;
         }
         setInvControlsListening(false);
+        if (mInvControlsBinder != null) {
+            mInvControlsBinder.releaseExtraTiles();
+        }
         super.onDetachedFromWindow();
     }
 
