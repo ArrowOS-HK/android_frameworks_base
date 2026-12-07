@@ -1768,7 +1768,7 @@ class InvControlGridBinder(
         val secondaryText = if (summaryView != null) {
             state.secondaryLabel?.toString()?.takeIf { it.isNotBlank() }
                 ?: when (tileState) {
-                    Tile.STATE_ACTIVE -> "On"
+                    Tile.STATE_ACTIVE -> if (tile.tileSpec == "bt") "" else "On"
                     Tile.STATE_UNAVAILABLE -> "Unavailable"
                     else -> "Off"
                 }
@@ -1782,7 +1782,7 @@ class InvControlGridBinder(
         labelView.text = labelText
         if (summaryView != null) {
             summaryView.text = secondaryText
-            summaryView.visibility = View.VISIBLE
+            summaryView.visibility = if (!secondaryText.isNullOrBlank()) View.VISIBLE else View.GONE
         }
         val drawable = state.icon?.getDrawable(context)
             ?: state.iconSupplier?.get()?.getDrawable(context)
@@ -2716,7 +2716,6 @@ class InvControlGridBinder(
         val subtitle = when {
             pending != null -> if (pending) "Turning on..." else "Turning off..."
             connected -> "Connected"
-            enabled -> "On"
             else -> ""
         }
         binding.apply(enabled, R.drawable.inv_ic_bluetooth, title, subtitle)
