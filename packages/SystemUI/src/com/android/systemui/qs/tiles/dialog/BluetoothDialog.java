@@ -186,6 +186,8 @@ public class BluetoothDialog extends SystemUIDialog implements Window.Callback {
         if (DEBUG) {
             Log.d(TAG, "onStart");
         }
+        mBluetoothToggle.setChecked(mBluetoothController.isBluetoothEnabled());
+        updateDialog();
         mBluetoothController.addCallback(mCallback);
     }
 

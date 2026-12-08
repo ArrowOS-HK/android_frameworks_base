@@ -155,6 +155,8 @@ class InvQsPanelView @JvmOverloads constructor(
         inflater.inflate(R.layout.inv_view_qs_panel, this, true)
 
         headerNormal = findViewById(R.id.header_normal)
+        headerNormal.visibility = View.INVISIBLE
+        headerNormal.alpha = 0f
         headerEdit = findViewById(R.id.header_edit)
         editModeTabs = findViewById(R.id.edit_mode_tabs)
         btnTabQs = findViewById(R.id.btn_tab_qs)
@@ -264,12 +266,18 @@ class InvQsPanelView @JvmOverloads constructor(
             if (headerNormal.visibility != headerVis) {
                 headerNormal.visibility = headerVis
             }
-            if (headerVis == View.VISIBLE) {
+            if (headerNormal.alpha != hEased) {
                 headerNormal.alpha = hEased
+            }
+            if (headerVis == View.VISIBLE) {
                 val hScale = 0.965f + 0.035f * hEased
                 headerNormal.scaleX = hScale
                 headerNormal.scaleY = hScale
                 headerNormal.translationY = (1f - hEased) * -10f * density
+            } else {
+                if (headerNormal.scaleX != 1f) headerNormal.scaleX = 1f
+                if (headerNormal.scaleY != 1f) headerNormal.scaleY = 1f
+                if (headerNormal.translationY != 0f) headerNormal.translationY = 0f
             }
 
             if (controlsColumn.layerType != View.LAYER_TYPE_NONE) {
@@ -306,8 +314,9 @@ class InvQsPanelView @JvmOverloads constructor(
         InvStyleHelper.setInvEditMode(isEditMode)
         InvStyleHelper.setCosExpandedHeaderActive(invEnabled && config.cosTileBorder)
         val active = invEnabled &&
-            visibility == View.VISIBLE &&
-            (isEditMode || headerNormal.alpha > 0.02f)
+            isShown &&
+            lastExpansion > 0.12f &&
+            (isEditMode || (headerNormal.visibility == View.VISIBLE && headerNormal.alpha > 0.02f))
         InvStyleHelper.setInvExpandedHeaderVisible(active)
     }
 
@@ -341,6 +350,11 @@ class InvQsPanelView @JvmOverloads constructor(
             super.setVisibility(visibility)
             syncHeaderVisibilitySignal()
         }
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        syncHeaderVisibilitySignal()
     }
 
     override fun onAttachedToWindow() {

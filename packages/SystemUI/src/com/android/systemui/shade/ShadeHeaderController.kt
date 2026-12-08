@@ -599,6 +599,9 @@ constructor(
         }
         if (!visible) {
             updateCosPreDrawListener(false)
+        } else if (TileUtils.isInvQsEnabled(context)) {
+            updateCosPreDrawListener(true)
+            applyInvTopHeaderVisibility()
         }
         if (qsVisible && shadeExpandedFraction >= 0f) {
             header.alpha = ShadeInterpolation.getContentAlpha(shadeExpandedFraction)
@@ -679,10 +682,11 @@ constructor(
     }
 
     private fun applyInvTopHeaderVisibility() {
-        val hideTopClock = largeScreenActive ||
-            customizing ||
-            (InvStyleHelper.isInvExpandedHeaderVisible() && !InvStyleHelper.isInvEditMode())
         val clampedQs = qsExpandedFraction.coerceIn(0f, 1f)
+        val invExpanded = clampedQs > 0.05f &&
+            InvStyleHelper.isInvExpandedHeaderVisible() &&
+            !InvStyleHelper.isInvEditMode()
+        val hideTopClock = largeScreenActive || customizing || invExpanded
         val topClockAlpha = if (hideTopClock) {
             0f
         } else {

@@ -25,6 +25,8 @@ import android.content.res.Configuration
 import android.database.ContentObserver
 import android.hardware.display.BrightnessInfo
 import android.hardware.display.DisplayManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
@@ -131,6 +133,20 @@ class InvSlidersController(private val context: Context) {
     private val volumeReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             if (!isDraggingVolume && intent?.action == AudioManager.VOLUME_CHANGED_ACTION) {
+                refreshVolume()
+            }
+        }
+    }
+
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+            if (!isDraggingVolume) {
+                refreshVolume()
+            }
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+            if (!isDraggingVolume) {
                 refreshVolume()
             }
         }
@@ -322,6 +338,10 @@ class InvSlidersController(private val context: Context) {
             volumeReceiver,
             IntentFilter(AudioManager.VOLUME_CHANGED_ACTION)
         )
+        try {
+            audioManager.registerAudioDeviceCallback(audioDeviceCallback, handler)
+        } catch (_: Throwable) {
+        }
         refreshAll()
     }
 
@@ -334,6 +354,10 @@ class InvSlidersController(private val context: Context) {
         }
         try {
             context.unregisterReceiver(volumeReceiver)
+        } catch (_: Throwable) {
+        }
+        try {
+            audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         } catch (_: Throwable) {
         }
     }

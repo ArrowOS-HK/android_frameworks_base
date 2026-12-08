@@ -26,6 +26,7 @@ import android.graphics.PorterDuff
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaMetadata
@@ -134,6 +135,16 @@ class InvMediaController(private val context: Context) {
 
     private val activeSessionsListener =
         MediaSessionManager.OnActiveSessionsChangedListener { refreshActiveController() }
+
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+            renderState()
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+            renderState()
+        }
+    }
 
     private val periodicSyncRunnable = object : Runnable {
         override fun run() {
@@ -253,6 +264,10 @@ class InvMediaController(private val context: Context) {
             mediaSessionManager?.addOnActiveSessionsChangedListener(activeSessionsListener, null)
         } catch (_: SecurityException) {
         }
+        try {
+            audioManager.registerAudioDeviceCallback(audioDeviceCallback, handler)
+        } catch (_: Throwable) {
+        }
         refreshActiveController()
         handler.removeCallbacks(periodicSyncRunnable)
         handler.postDelayed(periodicSyncRunnable, 5000L)
@@ -262,6 +277,10 @@ class InvMediaController(private val context: Context) {
         if (!listening) return
         listening = false
         handler.removeCallbacks(periodicSyncRunnable)
+        try {
+            audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
+        } catch (_: Throwable) {
+        }
         try {
             mediaSessionManager?.removeOnActiveSessionsChangedListener(activeSessionsListener)
         } catch (_: Throwable) {
@@ -863,7 +882,8 @@ class InvMediaController(private val context: Context) {
         // card and restarting the artist marquee, which shows up as a stutter.
         val liveCtx = mediaBody?.context ?: rootView?.context ?: context
         val nightMode = liveCtx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val signature = "$titleText\u0000$artistText\u0000$isPlaying\u0000$hasSession\u0000$nightMode\u0000" +
+        val headphones = hasHeadphonesConnected()
+        val signature = "$titleText\u0000$artistText\u0000$isPlaying\u0000$hasSession\u0000$nightMode\u0000$headphones\u0000" +
             "${mediaStyle.prefValue}\u0000$cosBorder\u0000$glassBlur\u0000$statusGlow\u0000$useSquareCorners\u0000$currentRowSpan\u0000" +
             (validArt?.let { System.identityHashCode(it) } ?: 0)
         if (signature == lastRenderSignature) {
@@ -934,7 +954,23 @@ class InvMediaController(private val context: Context) {
             }
             mediaBlurBg?.visibility = View.GONE
             mediaScrim?.visibility = View.GONE
-            val headphones = hasHeadphonesConnected()
+            if (currentRowSpan >= 2) {
+                val cardMin = minOf(
+                    mediaBody?.width?.takeIf { it > 0 } ?: 160,
+                    mediaBody?.height?.takeIf { it > 0 } ?: 160
+                ).coerceAtLeast(160)
+                val btnSize = (cardMin * 0.255f).roundToInt().coerceAtLeast(38.dp())
+                val outIconSize = if (headphones) 32.dp().coerceAtMost(btnSize - 6.dp()) else 24.dp()
+                val outPad = ((btnSize - outIconSize) / 2f).roundToInt().coerceAtLeast(4)
+                mediaOutputBtn?.setPadding(outPad, outPad, outPad, outPad)
+                mediaOutputIcon?.layoutParams?.let { iconLp ->
+                    if (iconLp.width != outIconSize || iconLp.height != outIconSize) {
+                        iconLp.width = outIconSize
+                        iconLp.height = outIconSize
+                        mediaOutputIcon?.layoutParams = iconLp
+                    }
+                }
+            }
             mediaOutputIcon?.setImageResource(
                 if (headphones) R.drawable.ic_coloros_volume_headphones else R.drawable.ic_coloros_media_output
             )

@@ -141,26 +141,47 @@ object InvTileLottie {
         lottieView.setTag(R.id.inv_lottie_state, newState)
 
         val changed = prev != null && prev.spec == spec && prev.active != active
+        val animate = changed && lottieView.isShown
         val activeAsset = "${prefix}_active_sep_dual_light.json"
         val turnAsset = if (active) activeAsset else "${prefix}_inactive_sep_dual_light.json"
 
-        val startColor = if (changed) {
+        val startColor = if (animate) {
             if (active) offColor else onColor
         } else {
             offColor
         }
-        val endColor = if (changed) {
+        val endColor = if (animate) {
             if (active) onColor else offColor
         } else {
             onColor
         }
 
-        val targetAsset = if (changed) turnAsset else activeAsset
+        val targetAsset = if (animate) turnAsset else activeAsset
         loadAsync(context, targetAsset) { composition ->
             val currentTag = lottieView.getTag(R.id.inv_lottie_state) as? TileLottieState
             if (currentTag != newState) return@loadAsync
 
-            val resolvedComp = composition ?: if (changed && !active) {
+            // Never leave an inactive turn-off asset frozen at progress=0f (startColor=onColor)
+            // if the view is hidden before playback starts.
+            if (animate && !lottieView.isShown && !active && !keepsOwnIcon(spec)) {
+                loadAsync(context, activeAsset) { activeComp ->
+                    if (lottieView.getTag(R.id.inv_lottie_state) == newState) {
+                        applyLoadedComposition(
+                            spec = spec,
+                            comp = activeComp,
+                            active = false,
+                            changed = false,
+                            startColor = offColor,
+                            endColor = onColor,
+                            fallbackIcon = fallbackIcon,
+                            lottieView = lottieView
+                        )
+                    }
+                }
+                return@loadAsync
+            }
+
+            val resolvedComp = composition ?: if (animate && !active) {
                 // Fallback for assets without an explicit inactive animation
                 loadAsync(context, activeAsset) { activeComp ->
                     if (lottieView.getTag(R.id.inv_lottie_state) == newState) {
@@ -185,14 +206,14 @@ object InvTileLottie {
                 spec = spec,
                 comp = resolvedComp,
                 active = active,
-                changed = changed,
+                changed = animate,
                 startColor = startColor,
                 endColor = endColor,
                 fallbackIcon = fallbackIcon,
                 lottieView = lottieView
             ) {
                 // After an inactive-transition clip finishes, re-anchor at active comp progress=0
-                if (changed && !active && !keepsOwnIcon(spec)) {
+                if (animate && !active && !keepsOwnIcon(spec)) {
                     loadAsync(context, activeAsset) { baseComp ->
                         if (lottieView.getTag(R.id.inv_lottie_state) == newState && baseComp != null) {
                             lottieView.setComposition(baseComp)
@@ -221,6 +242,7 @@ object InvTileLottie {
             return
         }
 
+        val boundTag = lottieView.getTag(R.id.inv_lottie_state)
         lottieView.removeAllAnimatorListeners()
         lottieView.cancelAnimation()
         lottieView.setComposition(comp)
@@ -232,7 +254,19 @@ object InvTileLottie {
             lottieView.repeatCount = 0
             lottieView.progress = 0f
             lottieView.addAnimatorListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                    if (lottieView.getTag(R.id.inv_lottie_state) == boundTag && !keepsOwnIcon(spec)) {
+                        lottieView.progress = if (active) 0.985f else 0f
+                    }
+                }
+
                 override fun onAnimationEnd(animation: Animator) {
+                    if (cancelled && lottieView.getTag(R.id.inv_lottie_state) != boundTag) {
+                        return
+                    }
                     if (keepsOwnIcon(spec)) {
                         fallbackIcon.visibility = View.VISIBLE
                         lottieView.visibility = View.GONE
