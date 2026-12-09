@@ -25,6 +25,7 @@ import android.app.Notification;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.content.res.TypedArray;
 import android.graphics.BlendMode;
 import android.graphics.Color;
@@ -81,6 +82,8 @@ import com.android.internal.logging.UiEventLogger;
 import com.android.systemui.Dependency;
 import com.android.systemui.R;
 import com.android.systemui.animation.InterpolatorsAndroidX;
+import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.statusbar.RemoteInputController;
 import com.android.systemui.statusbar.notification.collection.NotificationEntry;
 import com.android.systemui.statusbar.notification.row.wrapper.NotificationViewWrapper;
@@ -129,6 +132,7 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
     private ImageView mDelete;
     private ImageView mDeleteBg;
     private boolean mColorized;
+    private boolean mLastCosGlass;
     private int mTint;
     private boolean mResetting;
     @Nullable
@@ -203,24 +207,45 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
         });
     }
 
+    private boolean isCosGlassActive() {
+        return InvStyleHelper.isTranslucentTilesActive(mContext) && TileUtils.isInvQsEnabled(mContext);
+    }
+
+    private void syncActionsVisibilityForGlass(boolean hideActions) {
+        View actionsContainer = getActionsContainerLayout();
+        if (actionsContainer == null) return;
+        if (hideActions && isCosGlassActive() && !mColorized) {
+            actionsContainer.setVisibility(INVISIBLE);
+        } else {
+            actionsContainer.setVisibility(VISIBLE);
+            actionsContainer.setAlpha(1f);
+        }
+    }
+
     /**
      * The remote view needs to adapt to colorized notifications when set
      * It overrides the background of itself as well as all of its childern
      * @param backgroundColor colorized notification color
      */
     public void setBackgroundTintColor(final int backgroundColor, boolean colorized) {
-        if (colorized == mColorized && backgroundColor == mTint) return;
+        final boolean cosGlass = isCosGlassActive();
+        if (colorized == mColorized && backgroundColor == mTint && cosGlass == mLastCosGlass) {
+            return;
+        }
         mColorized = colorized;
+        mLastCosGlass = cosGlass;
         mTint = backgroundColor;
         final int editBgColor;
         final int deleteBgColor;
         final int deleteFgColor;
+        final int strokeColor;
         final ColorStateList accentColor;
         final ColorStateList textColor;
         final int hintColor;
-        final int stroke = colorized ? mContext.getResources().getDimensionPixelSize(
-                R.dimen.remote_input_view_text_stroke) : 0;
+        final int stroke;
         if (colorized) {
+            stroke = mContext.getResources().getDimensionPixelSize(
+                    R.dimen.remote_input_view_text_stroke);
             final boolean dark = Notification.Builder.isColorDark(backgroundColor);
             final int foregroundColor = dark ? Color.WHITE : Color.BLACK;
             final int inverseColor = dark ? Color.BLACK : Color.WHITE;
@@ -230,7 +255,22 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
             accentColor = colorStateListWithDisabledAlpha(foregroundColor, 0x4D); // 30%
             textColor = colorStateListWithDisabledAlpha(foregroundColor, 0x99); // 60%
             hintColor = ColorUtils.setAlphaComponent(foregroundColor, 0x99);
+            strokeColor = 0;
+        } else if (cosGlass) {
+            final boolean isDark = (mContext.getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            final float density = mContext.getResources().getDisplayMetrics().density;
+            stroke = Math.max(1, Math.round(density));
+            strokeColor = isDark ? 0x3DFFFFFF : 0x26000000;
+            editBgColor = isDark ? 0x2EFFFFFF : 0xB8FFFFFF;
+            accentColor = mContext.getColorStateList(R.color.remote_input_send);
+            textColor = ColorStateList.valueOf(isDark ? Color.WHITE : 0xFF111827);
+            hintColor = isDark ? 0x99FFFFFF : 0x88111827;
+            deleteFgColor = textColor.getDefaultColor();
+            deleteBgColor = isDark ? 0x44FFFFFF : 0x22000000;
         } else {
+            stroke = 0;
+            strokeColor = 0;
             accentColor = mContext.getColorStateList(R.color.remote_input_send);
             textColor = mContext.getColorStateList(R.color.remote_input_text);
             hintColor = mContext.getColor(R.color.remote_input_hint);
@@ -251,14 +291,21 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
                     accentColor.getDefaultColor(), PorterDuff.Mode.SRC_IN);
         }
         mContentBackground.setColor(editBgColor);
-        mContentBackground.setStroke(stroke, accentColor);
+        if (colorized) {
+            mContentBackground.setStroke(stroke, accentColor);
+        } else {
+            mContentBackground.setStroke(stroke, strokeColor);
+        }
         mDelete.setImageTintList(ColorStateList.valueOf(deleteFgColor));
         mDeleteBg.setImageTintList(ColorStateList.valueOf(deleteBgColor));
         mSendButton.setImageTintList(accentColor);
         mProgressBar.setProgressTintList(accentColor);
         mProgressBar.setIndeterminateTintList(accentColor);
         mProgressBar.setSecondaryProgressTintList(accentColor);
-        setBackgroundColor(backgroundColor);
+        setBackgroundColor((cosGlass && !colorized) ? Color.TRANSPARENT : backgroundColor);
+        if (getVisibility() == VISIBLE && !mIsAnimatingAppearance) {
+            syncActionsVisibilityForGlass(cosGlass && !colorized);
+        }
     }
 
     @Override
@@ -456,6 +503,7 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
                         parent.addView(self);
                         if (grandParent != null) grandParent.setClipChildren(true);
                         setVisibility(GONE);
+                        syncActionsVisibilityForGlass(false);
                         if (mWrapper != null) {
                             mWrapper.setRemoteInputVisible(false);
                         }
@@ -464,7 +512,10 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
                         }
                     }
                 });
-                if (actionsContainer != null) actionsContainer.setAlpha(0f);
+                if (actionsContainer != null) {
+                    actionsContainer.setVisibility(VISIBLE);
+                    actionsContainer.setAlpha(0f);
+                }
                 animator.start();
 
             } else if (animate && mRevealParams != null && mRevealParams.radius > 0) {
@@ -516,6 +567,7 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
         mEditText.addTextChangedListener(mTextWatcher);
         if (mEntry.getRow().isChangingPosition()) {
             if (getVisibility() == VISIBLE && mEditText.isFocusable()) {
+                mController.addRemoteInput(mEntry, mToken);
                 mEditText.requestFocus();
             }
         }
@@ -644,12 +696,14 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
         if (mWrapper != null) {
             mWrapper.setRemoteInputVisible(true);
         }
+        // Register active remote input before requesting focus so NotificationShadeWindowController
+        // clears FLAG_ALT_FOCUSABLE_IM before IMM binds/shows the IME.
+        mController.addRemoteInput(mEntry, mToken);
         mEditText.setInnerFocusable(true);
         mEditText.mShowImeOnInputConnection = true;
         mEditText.setText(mEntry.remoteInputText);
         mEditText.setSelection(mEditText.length());
         mEditText.requestFocus();
-        mController.addRemoteInput(mEntry, mToken);
         setAttachment(mEntry.remoteInputAttachment);
 
         updateSendButton();
@@ -794,6 +848,13 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
     protected void onVisibilityChanged(View changedView, int visibility) {
         super.onVisibilityChanged(changedView, visibility);
         if (changedView == this) {
+            if (visibility == VISIBLE) {
+                if (!mIsFocusAnimationFlagActive || !mIsAnimatingAppearance) {
+                    syncActionsVisibilityForGlass(true);
+                }
+            } else {
+                syncActionsVisibilityForGlass(false);
+            }
             for (Consumer<Boolean> listener : new ArrayList<>(mOnVisibilityChangedListeners)) {
                 listener.accept(visibility == VISIBLE);
             }
@@ -825,6 +886,9 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
     }
 
     private void onEditTextFocusChanged(RemoteEditText remoteEditText, boolean focused) {
+        if (focused && !mRemoved && getVisibility() == VISIBLE && mController != null) {
+            mController.addRemoteInput(mEntry, mToken);
+        }
         for (View.OnFocusChangeListener listener : new ArrayList<>(mEditTextFocusChangeListeners)) {
             listener.onFocusChange(remoteEditText, focused);
         }
@@ -888,6 +952,9 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
             animatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation, boolean isReverse) {
+                    if (isCosGlassActive() && !mColorized && getVisibility() == VISIBLE) {
+                        fadeOutView.setVisibility(INVISIBLE);
+                    }
                     fadeOutView.setAlpha(1f);
                 }
             });
@@ -1155,14 +1222,22 @@ public class RemoteInputView extends LinearLayout implements View.OnClickListene
                 Context targetContext = userContext != null ? userContext : getContext();
                 mInputMethodManager = targetContext.getSystemService(InputMethodManager.class);
                 if (mInputMethodManager != null) {
-                    // onCreateInputConnection is called by InputMethodManager in the middle of
-                    // setting up the connection to the IME; wait with requesting the IME until that
-                    // work has completed.
-                    post(new Runnable() {
+                    // Wait for the next traversal so relayoutWindow clears FLAG_ALT_FOCUSABLE_IM
+                    // in WMS before showSoftInput asks WM to compute the IME layering target.
+                    postOnAnimation(new Runnable() {
                         @Override
                         public void run() {
-                            mInputMethodManager.viewClicked(RemoteEditText.this);
-                            mInputMethodManager.showSoftInput(RemoteEditText.this, 0);
+                            post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (isAttachedToWindow() && hasFocus()
+                                            && mRemoteInputView != null
+                                            && !mRemoteInputView.mRemoved) {
+                                        mInputMethodManager.viewClicked(RemoteEditText.this);
+                                        mInputMethodManager.showSoftInput(RemoteEditText.this, 0);
+                                    }
+                                }
+                            });
                         }
                     });
                 }

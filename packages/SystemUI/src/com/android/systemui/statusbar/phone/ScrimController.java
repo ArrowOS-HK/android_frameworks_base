@@ -31,6 +31,7 @@ import android.os.Trace;
 import android.util.Log;
 import android.util.MathUtils;
 import android.util.Pair;
+import android.view.CrossWindowBlurListeners;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.animation.DecelerateInterpolator;
@@ -58,6 +59,8 @@ import com.android.systemui.flags.FeatureFlags;
 import com.android.systemui.flags.Flags;
 import com.android.systemui.keyguard.KeyguardUnlockAnimationController;
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor;
+import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.keyguard.shared.constants.KeyguardBouncerConstants;
 import com.android.systemui.keyguard.shared.model.ScrimAlpha;
 import com.android.systemui.keyguard.shared.model.TransitionState;
@@ -332,6 +335,16 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             }
         });
         mStatusBarKeyguardViewManager = statusBarKeyguardViewManager;
+        InvStyleHelper.registerBlurListener(() -> {
+            if (mScrimBehind != null) {
+                mHandler.post(this::applyAndDispatchState);
+            }
+        });
+        CrossWindowBlurListeners.getInstance().addListener(mMainExecutor, enabled -> {
+            if (mScrimBehind != null) {
+                mHandler.post(this::applyAndDispatchState);
+            }
+        });
         configurationController.addCallback(new ConfigurationController.ConfigurationListener() {
             @Override
             public void onThemeChanged() {
@@ -380,6 +393,13 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         mScrimInFront.setDefaultFocusHighlightEnabled(false);
         mTransparentScrimBackground = notificationsScrim.getResources()
                 .getBoolean(R.bool.notification_scrim_transparent);
+        InvStyleHelper.ensureSystemObserver(mScrimBehind.getContext());
+        InvStyleHelper.registerBlurListener(() -> {
+            updateThemeColors();
+            applyAndDispatchState();
+            scheduleUpdate();
+        });
+        CrossWindowBlurListeners.getInstance().addListener(mMainExecutor, enabled -> scheduleUpdate());
         updateScrims();
         mKeyguardUpdateMonitor.registerCallback(mKeyguardVisibilityCallback);
 
@@ -860,26 +880,41 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                 } else if (mClipsQsScrim) {
                     float behindFraction = getInterpolatedFraction();
                     behindFraction = (float) Math.pow(behindFraction, 0.8f);
-                    mBehindAlpha = 1;
-                    mNotificationsAlpha = behindFraction * mDefaultScrimAlpha;
+                    float maxGlassAlpha = getEffectiveMaxBehindScrimAlpha();
+                    if (maxGlassAlpha < 1f) {
+                        mBehindAlpha = behindFraction * maxGlassAlpha;
+                        mNotificationsAlpha = behindFraction * Math.min(mDefaultScrimAlpha, maxGlassAlpha);
+                    } else {
+                        mBehindAlpha = 1;
+                        mNotificationsAlpha = behindFraction * mDefaultScrimAlpha;
+                    }
                 } else {
+                    float maxGlassAlpha = getEffectiveMaxBehindScrimAlpha();
+                    float glassCap = Math.min(mDefaultScrimAlpha, maxGlassAlpha);
+                    float behindFraction;
+                    float notifFraction;
                     if (mFeatureFlags.isEnabled(Flags.LARGE_SHADE_GRANULAR_ALPHA_INTERPOLATION)) {
-                        mBehindAlpha = mLargeScreenShadeInterpolator.getBehindScrimAlpha(
-                                mPanelExpansionFraction * mDefaultScrimAlpha);
-                        mNotificationsAlpha =
-                                mLargeScreenShadeInterpolator.getNotificationScrimAlpha(
-                                        mPanelExpansionFraction);
+                        behindFraction = mLargeScreenShadeInterpolator.getBehindScrimAlpha(
+                                mPanelExpansionFraction);
+                        notifFraction = mLargeScreenShadeInterpolator.getNotificationScrimAlpha(
+                                mPanelExpansionFraction);
                     } else {
                         // Behind scrim will finish fading in at 30% expansion.
-                        float behindFraction = MathUtils
+                        behindFraction = MathUtils
                                 .constrainedMap(0f, 1f, 0f, 0.3f, mPanelExpansionFraction);
-                        mBehindAlpha = behindFraction * mDefaultScrimAlpha;
                         // Delay fade-in of notification scrim a bit further, to coincide with the
                         // behind scrim finishing fading in.
                         // Also to coincide with the view starting to fade in, otherwise the empty
                         // panel can be quite jarring.
-                        mNotificationsAlpha = MathUtils
+                        notifFraction = MathUtils
                                 .constrainedMap(0f, 1f, 0.3f, 0.75f, mPanelExpansionFraction);
+                    }
+                    mBehindAlpha = behindFraction * glassCap;
+                    if (maxGlassAlpha < 1f) {
+                        mNotificationsAlpha = notifFraction
+                                * Math.min(mDefaultScrimAlpha, maxGlassAlpha * 0.45f);
+                    } else {
+                        mNotificationsAlpha = notifFraction;
                     }
                 }
                 mBehindTint = mState.getBehindTint();
@@ -913,13 +948,25 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                         mTransitionToFullShadeProgress);
             }
             mInFrontAlpha = mState.getFrontAlpha();
+            float maxGlassAlpha = getEffectiveMaxBehindScrimAlpha();
             if (mClipsQsScrim) {
-                mNotificationsAlpha = behindAlpha;
-                mNotificationsTint = behindTint;
-                mBehindAlpha = 1;
-                mBehindTint = Color.TRANSPARENT;
+                if (maxGlassAlpha < 1f && (mState == ScrimState.SHADE_LOCKED
+                        || mQsExpansion > 0f || mTransitionToFullShadeProgress > 0f)) {
+                    float shadeProgress = (mState == ScrimState.SHADE_LOCKED)
+                            ? 1f
+                            : Math.max(mQsExpansion, mTransitionToFullShadeProgress);
+                    mNotificationsAlpha = Math.min(behindAlpha, maxGlassAlpha);
+                    mNotificationsTint = behindTint;
+                    mBehindAlpha = MathUtils.lerp(behindAlpha, maxGlassAlpha, shadeProgress);
+                    mBehindTint = Color.TRANSPARENT;
+                } else {
+                    mNotificationsAlpha = behindAlpha;
+                    mNotificationsTint = behindTint;
+                    mBehindAlpha = 1;
+                    mBehindTint = Color.TRANSPARENT;
+                }
             } else {
-                mBehindAlpha = behindAlpha;
+                mBehindAlpha = maxGlassAlpha < 1f ? Math.min(behindAlpha, maxGlassAlpha) : behindAlpha;
                 if (mState == ScrimState.KEYGUARD && mTransitionToFullShadeProgress > 0.0f) {
                     mNotificationsAlpha = MathUtils
                             .saturate(mTransitionToLockScreenFullShadeNotificationsProgress);
@@ -928,6 +975,9 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                     mNotificationsAlpha = getInterpolatedFraction();
                 } else {
                     mNotificationsAlpha = Math.max(1.0f - getInterpolatedFraction(), mQsExpansion);
+                }
+                if (maxGlassAlpha < 1f) {
+                    mNotificationsAlpha = Math.min(mNotificationsAlpha, maxGlassAlpha * 0.45f);
                 }
                 mNotificationsTint = mState.getNotifTint();
                 mBehindTint = behindTint;
@@ -1140,6 +1190,18 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         // The animation could have all already finished, let's call onFinished just in case
         onFinished(mState);
         dispatchScrimsVisible();
+    }
+
+    private float getEffectiveMaxBehindScrimAlpha() {
+        if (mScrimBehind == null) {
+            return 1f;
+        }
+        android.content.Context ctx = mScrimBehind.getContext();
+        if (InvStyleHelper.isGlassBlurActive(ctx)
+                && CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled()) {
+            return InvStyleHelper.getGlassScrimAlpha(ctx);
+        }
+        return 1f;
     }
 
     private void dispatchBackScrimState(float alpha) {
@@ -1471,21 +1533,27 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
 
     private void updateThemeColors() {
         if (mScrimBehind == null) return;
-        int background = Utils.getColorAttr(mScrimBehind.getContext(),
-                android.R.attr.colorBackgroundFloating).getDefaultColor();
-        int surfaceBackground = Utils.getColorAttr(mScrimBehind.getContext(),
-                com.android.internal.R.attr.colorSurfaceHeader).getDefaultColor();
-        int accent = Utils.getColorAccent(mScrimBehind.getContext()).getDefaultColor();
+        android.content.Context ctx = mScrimBehind.getContext();
+        final boolean cosLight = TileUtils.isInvQsEnabled(ctx)
+                && InvStyleHelper.isCosThemeActive(ctx)
+                && !InvStyleHelper.isNightMode(ctx);
+        int background = cosLight
+                ? 0xFFE9EDF3
+                : Utils.getColorAttr(ctx, android.R.attr.colorBackgroundFloating).getDefaultColor();
+        int surfaceBackground = cosLight
+                ? 0xFFE6EAF0
+                : Utils.getColorAttr(ctx, com.android.internal.R.attr.colorSurfaceHeader).getDefaultColor();
+        int accent = Utils.getColorAccent(ctx).getDefaultColor();
 
         mColors.setMainColor(background);
         mColors.setSecondaryColor(accent);
         mColors.setSupportsDarkText(
-                ColorUtils.calculateContrast(mColors.getMainColor(), Color.WHITE) > 4.5);
+                cosLight || ColorUtils.calculateContrast(mColors.getMainColor(), Color.WHITE) > 4.5);
 
         mBehindColors.setMainColor(surfaceBackground);
         mBehindColors.setSecondaryColor(accent);
         mBehindColors.setSupportsDarkText(
-                ColorUtils.calculateContrast(mBehindColors.getMainColor(), Color.WHITE) > 4.5);
+                cosLight || ColorUtils.calculateContrast(mBehindColors.getMainColor(), Color.WHITE) > 4.5);
 
         mNeedsDrawableColorUpdate = true;
     }

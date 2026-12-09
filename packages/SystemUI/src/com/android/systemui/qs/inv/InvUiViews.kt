@@ -17,22 +17,36 @@
 package com.android.systemui.qs.inv
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.Typeface
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.Base64
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import java.io.File
 import java.nio.ByteBuffer
+import kotlin.math.roundToInt
 
 /** TextView that keeps horizontal marquee active while visible without stealing focus. */
 class InvMarqueeTextView @JvmOverloads constructor(
@@ -42,23 +56,23 @@ class InvMarqueeTextView @JvmOverloads constructor(
 ) : TextView(context, attrs, defStyleAttr) {
 
     init {
-        ellipsize = TextUtils.TruncateAt.MARQUEE
-        marqueeRepeatLimit = -1
+        ellipsize = TextUtils.TruncateAt.END
+        marqueeRepeatLimit = 0
         setSingleLine(true)
-        isHorizontalFadingEdgeEnabled = true
+        isHorizontalFadingEdgeEnabled = false
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        isSelected = visibility == View.VISIBLE
+        isSelected = false
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        isSelected = isAttachedToWindow && visibility == View.VISIBLE
+        isSelected = false
     }
 
-    override fun isFocused(): Boolean = true
+    override fun isFocused(): Boolean = false
 }
 
 /** ImageView supporting static images and animated GIF/WebP from custom InvQs settings. */
@@ -267,5 +281,130 @@ class InvGifImageView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         stopAnimation()
         super.onDetachedFromWindow()
+    }
+}
+
+/**
+ * Displays floating pill feedback inside NotificationShadeWindowView (above QS scrim/tiles)
+ * so system TYPE_TOAST windows are never hidden behind the expanded notification shade.
+ */
+internal object InvQsBanner {
+    private const val BANNER_TAG = "inv_qs_inline_banner"
+    private const val DISMISS_DELAY_MS = 2300L
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var hideRunnable: Runnable? = null
+
+    fun show(anchor: View?, message: CharSequence, isError: Boolean = true) {
+        if (anchor == null) return
+        val host = anchor.rootView as? ViewGroup
+        if (host == null || !anchor.isAttachedToWindow) {
+            Toast.makeText(anchor.context, message, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        hideRunnable?.let { mainHandler.removeCallbacks(it) }
+        val ctx = anchor.context
+        val density = ctx.resources.displayMetrics.density
+        val isDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+        val existing = host.findViewWithTag<TextView>(BANNER_TAG)
+        val banner = existing ?: TextView(ctx).apply {
+            tag = BANNER_TAG
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.create("google-sans-medium", Typeface.NORMAL)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            val padH = (18f * density).roundToInt()
+            val padV = (10f * density).roundToInt()
+            setPadding(padH, padV, padH, padV)
+            elevation = 28f * density
+        }
+
+        val bg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 24f * density
+            if (isError) {
+                setColor(if (isDark) Color.argb(238, 153, 27, 27) else Color.argb(242, 185, 28, 28))
+                setStroke((1.1f * density).roundToInt().coerceAtLeast(1), Color.argb(145, 252, 165, 165))
+            } else {
+                setColor(if (isDark) Color.argb(236, 38, 41, 50) else Color.argb(244, 255, 255, 255))
+                setStroke(
+                    (1f * density).roundToInt().coerceAtLeast(1),
+                    if (isDark) Color.argb(82, 255, 255, 255) else Color.argb(38, 0, 0, 0)
+                )
+            }
+        }
+        banner.background = bg
+        banner.setTextColor(
+            if (isError || isDark) Color.WHITE else Color.rgb(17, 24, 39)
+        )
+        banner.text = message
+
+        val topInset = host.rootWindowInsets
+            ?.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout())
+            ?.top
+            ?: (28f * density).roundToInt()
+        val lp = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        ).apply {
+            val horizMargin = (20f * density).roundToInt()
+            topMargin = topInset + (14f * density).roundToInt()
+            marginStart = horizMargin
+            marginEnd = horizMargin
+        }
+        if (banner.parent !== host) {
+            (banner.parent as? ViewGroup)?.removeView(banner)
+            host.addView(banner, lp)
+        } else {
+            banner.layoutParams = lp
+            banner.bringToFront()
+        }
+
+        banner.animate().cancel()
+        if (existing == null) {
+            banner.alpha = 0f
+            banner.translationY = -10f * density
+            banner.scaleX = 0.95f
+            banner.scaleY = 0.95f
+        }
+        banner.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(180L)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction(null)
+            .start()
+
+        val dismissTask = Runnable {
+            banner.animate().cancel()
+            banner.animate()
+                .alpha(0f)
+                .translationY(-8f * density)
+                .setDuration(180L)
+                .withEndAction {
+                    (banner.parent as? ViewGroup)?.removeView(banner)
+                }
+                .start()
+        }
+        hideRunnable = dismissTask
+        mainHandler.postDelayed(dismissTask, DISMISS_DELAY_MS)
+    }
+
+    fun dismiss(anchor: View?) {
+        hideRunnable?.let { mainHandler.removeCallbacks(it) }
+        hideRunnable = null
+        val host = anchor?.rootView as? ViewGroup ?: return
+        val existing = host.findViewWithTag<View>(BANNER_TAG) ?: return
+        existing.animate().cancel()
+        host.removeView(existing)
     }
 }

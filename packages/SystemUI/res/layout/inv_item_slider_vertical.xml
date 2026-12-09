@@ -25,6 +25,19 @@
             android:layout_height="0.0dip"
             android:alpha="1.0"
             android:stateListAnimator="@null" />
+        <TextView
+            android:textSize="11.5sp"
+            android:textColor="@color/inv_text_primary"
+            android:gravity="center"
+            android:layout_gravity="top|center_horizontal"
+            android:id="@+id/slider_summary"
+            android:visibility="gone"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12.0dip"
+            android:singleLine="true"
+            android:includeFontPadding="false"
+            android:fontFamily="google-sans-medium" />
         <ImageView
             android:layout_gravity="bottom|center"
             android:id="@+id/slider_icon"

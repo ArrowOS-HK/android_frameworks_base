@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pesan Validasi & Kesalahan Editor InvOS QS -->
+    <string name="inv_qs_err_min_one_item">Minimal satu item harus tetap aktif.</string>
+    <string name="inv_qs_err_qqs_max_rows">Quick QS dibatasi maksimal %1$d baris.</string>
+    <string name="inv_qs_err_qqs_max_rows_hint">Quick QS maksimal %1$d baris. Hapus atau perkecil item lain terlebih dahulu.</string>
+    <string name="inv_qs_err_tile_only_in_tiles">Tile standar hanya dapat ditempatkan di Quick Tiles.</string>
+    <string name="inv_qs_err_control_only_in_pinned">Kontrol tersemat hanya dapat ditempatkan di bagian Pinned.</string>
+    <string name="inv_qs_err_invalid_category">Item ini tidak dapat ditempatkan di kategori yang dipilih.</string>
+    <string name="inv_qs_err_drag_failed">Tidak dapat memulai pemindahan item. Silakan coba lagi.</string>
+</resources>

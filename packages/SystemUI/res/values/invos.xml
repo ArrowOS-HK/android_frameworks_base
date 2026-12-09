@@ -5,6 +5,14 @@
     <item type="id" name="inv_qqs_controls_host" />
     <item type="id" name="inv_grid_item_signature" />
     <item type="id" name="inv_grid_item_spec" />
+    <item type="id" name="inv_grid_item_row" />
+    <item type="id" name="inv_cos_border_listener" />
+    <item type="id" name="inv_lottie_state" />
+    <item type="id" name="inv_spot_listener" />
+    <item type="id" name="inv_ringer_state" />
+    <item type="id" name="inv_notif_compact_orig_margins" />
+    <item type="id" name="inv_notif_compact_orig_min_height" />
+    <item type="id" name="inv_notif_compact_orig_size" />
     <integer name="inv_panel_settings_control_grid_columns_min">2</integer>
     <integer name="inv_panel_settings_control_grid_columns_default">4</integer>
     <integer name="inv_panel_settings_control_grid_columns_max">4</integer>
@@ -44,8 +52,8 @@
     <dimen name="inv_qs_header_button_size">40.0dip</dimen>
     <dimen name="inv_header_clock_text_size">32.0sp</dimen>
     <dimen name="inv_shade_header_top_padding">8.0dip</dimen>
-    <dimen name="inv_qs_panel_margin_top">10.0dip</dimen>
-    <dimen name="inv_qs_panel_padding_top">8.0dip</dimen>
+    <dimen name="inv_qs_panel_margin_top">0.0dip</dimen>
+    <dimen name="inv_qs_panel_padding_top">2.0dip</dimen>
     <dimen name="inv_header_normal_padding_top">4.0dip</dimen>
     <dimen name="inv_edit_header_margin_top">12.0dip</dimen>
     <dimen name="inv_qs_tiles_section_margin_top">16.0dip</dimen>

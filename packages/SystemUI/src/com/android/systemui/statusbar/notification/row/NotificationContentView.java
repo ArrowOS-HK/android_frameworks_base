@@ -45,6 +45,8 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.statusbar.IStatusBarService;
 import com.android.systemui.R;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin;
+import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.statusbar.RemoteInputController;
 import com.android.systemui.statusbar.SmartReplyController;
 import com.android.systemui.statusbar.TransformableView;
@@ -398,6 +400,98 @@ public class NotificationContentView extends FrameLayout implements Notification
         mContractedChild = child;
         mContractedWrapper = NotificationViewWrapper.wrap(getContext(), child,
                 mContainingNotification);
+        refreshCompactLayout();
+    }
+
+    public void refreshCompactLayout() {
+        if (mContractedChild == null || mContractedWrapper instanceof NotificationCustomViewWrapper) {
+            return;
+        }
+        final Object tag = mContractedChild.getTag();
+        if (!"base".equals(tag) && !"messaging".equals(tag)) {
+            return;
+        }
+        final View mainCol = mContractedChild.findViewById(
+                com.android.internal.R.id.notification_main_column);
+        if (mainCol == null || !(mainCol.getParent() instanceof View)) {
+            return;
+        }
+        final View textCol = (View) mainCol.getParent();
+        if (textCol == mContractedChild) {
+            return;
+        }
+        final boolean compact = InvStyleHelper.isCompactStyleActive(mContext)
+                && TileUtils.isInvQsEnabled(mContext);
+        final float density = getResources().getDisplayMetrics().density;
+        final int compactMinH = Math.round(52f * density);
+        final int compactMarginV = Math.round(9f * density);
+        final int compactRightIconSize = Math.round(42f * density);
+
+        View cur = textCol.getParent() instanceof View ? (View) textCol.getParent() : null;
+        while (cur != null) {
+            Integer origMinH = (Integer) cur.getTag(R.id.inv_notif_compact_orig_min_height);
+            if (origMinH == null) {
+                origMinH = cur.getMinimumHeight();
+                cur.setTag(R.id.inv_notif_compact_orig_min_height, origMinH);
+            }
+            if (origMinH > 0) {
+                int targetMinH = compact ? Math.min(origMinH, compactMinH) : origMinH;
+                if (cur.getMinimumHeight() != targetMinH) {
+                    cur.setMinimumHeight(targetMinH);
+                }
+            }
+            if (cur == mContractedChild) {
+                break;
+            }
+            cur = cur.getParent() instanceof View ? (View) cur.getParent() : null;
+        }
+
+        if (textCol.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams lp =
+                    (ViewGroup.MarginLayoutParams) textCol.getLayoutParams();
+            int[] orig = (int[]) textCol.getTag(R.id.inv_notif_compact_orig_margins);
+            if (orig == null) {
+                orig = new int[] { lp.topMargin, lp.bottomMargin };
+                textCol.setTag(R.id.inv_notif_compact_orig_margins, orig);
+            }
+            int targetTop = compact ? Math.min(orig[0], compactMarginV) : orig[0];
+            int targetBot = compact ? Math.min(orig[1], compactMarginV) : orig[1];
+            if (lp.topMargin != targetTop || lp.bottomMargin != targetBot) {
+                lp.topMargin = targetTop;
+                lp.bottomMargin = targetBot;
+                textCol.setLayoutParams(lp);
+            }
+        }
+
+        final View rightIcon = mContractedChild.findViewById(com.android.internal.R.id.right_icon);
+        if (rightIcon != null && rightIcon.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams rlp =
+                    (ViewGroup.MarginLayoutParams) rightIcon.getLayoutParams();
+            int[] origM = (int[]) rightIcon.getTag(R.id.inv_notif_compact_orig_margins);
+            if (origM == null) {
+                origM = new int[] { rlp.topMargin, rlp.bottomMargin };
+                rightIcon.setTag(R.id.inv_notif_compact_orig_margins, origM);
+            }
+            int[] origSz = (int[]) rightIcon.getTag(R.id.inv_notif_compact_orig_size);
+            if (origSz == null) {
+                origSz = new int[] { rlp.width, rlp.height };
+                rightIcon.setTag(R.id.inv_notif_compact_orig_size, origSz);
+            }
+            int targetTop = compact ? Math.min(origM[0], compactMarginV) : origM[0];
+            int targetBot = compact ? Math.min(origM[1], compactMarginV) : origM[1];
+            int targetW = (compact && origSz[0] > compactRightIconSize)
+                    ? compactRightIconSize : origSz[0];
+            int targetH = (compact && origSz[1] > compactRightIconSize)
+                    ? compactRightIconSize : origSz[1];
+            if (rlp.topMargin != targetTop || rlp.bottomMargin != targetBot
+                    || rlp.width != targetW || rlp.height != targetH) {
+                rlp.topMargin = targetTop;
+                rlp.bottomMargin = targetBot;
+                rlp.width = targetW;
+                rlp.height = targetH;
+                rightIcon.setLayoutParams(rlp);
+            }
+        }
     }
 
     private NotificationViewWrapper getWrapperForView(View child) {
@@ -1186,6 +1280,7 @@ public class NotificationContentView extends FrameLayout implements Notification
         mPreviousHeadsUpRemoteInputIntent = null;
         applySystemActions(mExpandedChild, entry);
         applySystemActions(mHeadsUpChild, entry);
+        refreshCompactLayout();
     }
 
     private void updateAllSingleLineViews() {

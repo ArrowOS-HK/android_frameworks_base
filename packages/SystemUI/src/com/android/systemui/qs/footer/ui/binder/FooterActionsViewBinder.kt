@@ -35,6 +35,7 @@ import com.android.systemui.animation.Expandable
 import com.android.systemui.common.ui.binder.IconViewBinder
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.people.ui.view.PeopleViewBinder.bind
+import com.android.systemui.qs.TileUtils
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsForegroundServicesButtonViewModel
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsSecurityButtonViewModel
@@ -109,7 +110,16 @@ object FooterActionsViewBinder {
                 // Make sure we set the correct visibility and alpha even when QS are not currently
                 // shown.
                 launch {
-                    viewModel.isVisible.collect { isVisible -> view.isInvisible = !isVisible }
+                    viewModel.isVisible.collect { isVisible ->
+                        val hideFooter = TileUtils.isInvQsEnabled(view.context) ||
+                            view.resources.configuration.orientation ==
+                                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                        view.visibility = when {
+                            hideFooter -> View.GONE
+                            isVisible -> View.VISIBLE
+                            else -> View.INVISIBLE
+                        }
+                    }
                 }
 
                 launch { viewModel.alpha.collect { view.alpha = it } }

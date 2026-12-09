@@ -25,9 +25,13 @@
     <LinearLayout
         android:id="@+id/bluetooth_list"
         style="@style/InternetDialog.Network"
-        android:layout_height="@dimen/internet_dialog_wifi_network_height"
-        android:paddingStart="20dp"
-        android:paddingEnd="24dp">
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/internet_dialog_wifi_network_height"
+        android:gravity="center_vertical"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp">
         <FrameLayout
             android:layout_width="24dp"
             android:layout_height="24dp"
@@ -46,19 +50,21 @@
             android:id="@+id/bluetooth_device_layout"
             android:orientation="vertical"
             android:clickable="false"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:layout_marginEnd="24dp"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="12dp"
             android:layout_weight="1"
             android:gravity="start|center_vertical">
             <TextView
                 android:id="@+id/bluetooth_title"
                 style="@style/InternetDialog.NetworkTitle"
-                android:textSize="14sp"
                 android:maxLines="1"/>
             <TextView
                 android:id="@+id/bluetooth_summary"
-                style="@style/InternetDialog.NetworkSummary"/>
+                style="@style/InternetDialog.NetworkSummary"
+                android:layout_marginTop="2dp"/>
         </LinearLayout>
 
         <FrameLayout
@@ -67,7 +73,7 @@
             android:layout_height="match_parent"
             android:clickable="false"
             android:layout_gravity="end|center_vertical"
-            android:layout_marginEnd="16dp"
+            android:layout_marginEnd="12dp"
             android:visibility="gone">
             <ImageView
                 android:id="@+id/bluetooth_disconnect_icon"

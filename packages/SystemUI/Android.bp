@@ -185,7 +185,7 @@ android_library {
         "ims-common",
     ],
 
-    kotlincflags: ["-Xjvm-default=enable"],
+    kotlincflags: ["-Xjvm-default=enable", "-jvm-target=11"],
 
     plugins: ["dagger2-compiler"],
 

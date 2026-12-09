@@ -206,11 +206,18 @@ public abstract class MediaOutputBaseAdapter extends
 
         void setSingleLineLayout(CharSequence title, boolean showSeekBar,
                 boolean showProgressBar, boolean showCheckBox, boolean showEndTouchArea) {
+            setSingleLineLayout(title, showSeekBar, showProgressBar, showCheckBox,
+                    showEndTouchArea, false);
+        }
+
+        void setSingleLineLayout(CharSequence title, boolean showSeekBar,
+                boolean showProgressBar, boolean showCheckBox, boolean showEndTouchArea,
+                boolean isConnectedDevice) {
             mTwoLineLayout.setVisibility(View.GONE);
-            boolean isActive = showSeekBar || showProgressBar;
+            boolean isActive = isConnectedDevice || showSeekBar || showProgressBar;
             if (!mCornerAnimator.isRunning()) {
                 final Drawable backgroundDrawable =
-                        showSeekBar
+                        isActive
                                 ? mContext.getDrawable(
                                         R.drawable.media_output_item_background_active)
                                 .mutate() : mContext.getDrawable(

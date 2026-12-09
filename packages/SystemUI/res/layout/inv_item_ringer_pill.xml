@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.systemui.animation.LaunchableFrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:stateListAnimator="@null">
+
+    <FrameLayout
+        android:id="@+id/ringer_pill_body"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/inv_bg_pill"
+        android:clipChildren="true"
+        android:clipToPadding="true"
+        android:clipToOutline="true"
+        android:stateListAnimator="@null">
+
+        <View
+            android:id="@+id/ringer_indicator_bubble"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_gravity="start|center_vertical" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:gravity="center">
+
+            <FrameLayout
+                android:id="@+id/ringer_slot_normal"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/volume_ringer_status_normal">
+
+                <com.airbnb.lottie.LottieAnimationView
+                    android:id="@+id/ringer_icon_normal"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    app:lottie_rawRes="@raw/coloros_ringer_normal"
+                    app:lottie_autoPlay="false"
+                    app:lottie_loop="false"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/ringer_slot_vibrate"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/volume_ringer_status_vibrate">
+
+                <com.airbnb.lottie.LottieAnimationView
+                    android:id="@+id/ringer_icon_vibrate"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    app:lottie_rawRes="@raw/coloros_ringer_vibrate"
+                    app:lottie_autoPlay="false"
+                    app:lottie_loop="false"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/ringer_slot_silent"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/volume_ringer_status_silent">
+
+                <com.airbnb.lottie.LottieAnimationView
+                    android:id="@+id/ringer_icon_silent"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    app:lottie_rawRes="@raw/coloros_ringer_silent"
+                    app:lottie_autoPlay="false"
+                    app:lottie_loop="false"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <ImageView
+        android:id="@+id/badge"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_gravity="top|start"
+        android:background="@drawable/inv_bg_badge"
+        android:contentDescription="Remove"
+        android:padding="4dp"
+        android:src="@drawable/inv_ic_remove"
+        android:tint="@color/inv_edit_badge_icon_tint"
+        android:elevation="0dp"
+        android:translationZ="0dp"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/tile_resize_handle"
+        android:layout_width="20dp"
+        android:layout_height="36dp"
+        android:layout_gravity="end|center_vertical"
+        android:background="@drawable/inv_bg_tile_resize_handle"
+        android:contentDescription="Resize control"
+        android:visibility="gone" />
+</com.android.systemui.animation.LaunchableFrameLayout>

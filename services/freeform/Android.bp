@@ -1,0 +1,18 @@
+package {
+    default_applicable_licenses: ["frameworks_base_license"],
+}
+
+filegroup {
+    name: "services.freeform-sources",
+    srcs: ["java/**/*.java"],
+    path: "java",
+    visibility: ["//frameworks/base/services"],
+}
+
+java_library_static {
+    name: "services.freeform",
+    defaults: ["platform_service_defaults"],
+    srcs: [":services.freeform-sources"],
+    libs: ["services.core"],
+    static_libs: ["lmofreeform-server"],
+}

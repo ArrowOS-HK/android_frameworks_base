@@ -31,6 +31,9 @@ import com.android.systemui.R;
 import com.android.systemui.animation.ShadeInterpolation;
 import com.android.systemui.flags.FeatureFlags;
 import com.android.systemui.flags.Flags;
+import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvPanelConfig;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.shade.transition.LargeScreenShadeInterpolator;
 import com.android.systemui.statusbar.EmptyShadeView;
 import com.android.systemui.statusbar.NotificationShelf;
@@ -100,10 +103,18 @@ public class StackScrollAlgorithm {
                 R.dimen.heads_up_status_bar_padding);
         mPinnedZTranslationExtra = res.getDimensionPixelSize(
                 R.dimen.heads_up_pinned_elevation);
-        mGapHeight = res.getDimensionPixelSize(R.dimen.notification_section_divider_height);
+        if (InvStyleHelper.isCompactStyleActive(context) && TileUtils.isInvQsEnabled(context)) {
+            mGapHeight = Math.round(10f * context.getResources().getDisplayMetrics().density);
+        } else {
+            mGapHeight = res.getDimensionPixelSize(R.dimen.notification_section_divider_height);
+        }
         mGapHeightOnLockscreen = res.getDimensionPixelSize(
                 R.dimen.notification_section_divider_height_lockscreen);
-        mNotificationScrimPadding = res.getDimensionPixelSize(R.dimen.notification_side_paddings);
+        if (InvStyleHelper.isGlassBlurActive(context) && TileUtils.isInvQsEnabled(context)) {
+            mNotificationScrimPadding = InvPanelConfig.Companion.defaultSidePaddingPx(context);
+        } else {
+            mNotificationScrimPadding = res.getDimensionPixelSize(R.dimen.notification_side_paddings);
+        }
         mMarginBottom = res.getDimensionPixelSize(R.dimen.notification_panel_margin_bottom);
         mQuickQsOffsetHeight = SystemBarUtils.getQuickQsOffsetHeight(context);
         mSmallCornerRadius = res.getDimension(R.dimen.notification_corner_radius_small);

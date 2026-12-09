@@ -90,6 +90,9 @@ import com.android.systemui.animation.Interpolators;
 import com.android.systemui.flags.FeatureFlags;
 import com.android.systemui.flags.Flags;
 import com.android.systemui.plugins.statusbar.NotificationSwipeActionHelper;
+import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvPanelConfig;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.shade.ShadeController;
 import com.android.systemui.statusbar.CommandQueue;
 import com.android.systemui.statusbar.EmptyShadeView;
@@ -440,6 +443,8 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
      * still don't take full screen nor influence notifications.
      */
     private boolean mQsFullScreen;
+    private boolean mLastEmptyShadeVisible;
+    private final Runnable mInvDialogVisibilityListener = this::refreshEmptyShadeSuppression;
     private boolean mForwardScrollable;
     private boolean mBackwardScrollable;
     private NotificationShelf mShelf;
@@ -772,6 +777,27 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
         }
     }
 
+    void refreshGlassBlurStyle() {
+        if (InvStyleHelper.isCompactStyleActive(mContext) && TileUtils.isInvQsEnabled(mContext)) {
+            mGapHeight = Math.round(10f * mContext.getResources().getDisplayMetrics().density);
+        } else {
+            mGapHeight = mContext.getResources().getDimensionPixelSize(
+                    R.dimen.notification_section_divider_height);
+        }
+        if (InvStyleHelper.isGlassBlurActive(mContext) && TileUtils.isInvQsEnabled(mContext)) {
+            mMinimumPaddings = InvPanelConfig.Companion.defaultSidePaddingPx(mContext);
+        } else {
+            mMinimumPaddings = mContext.getResources().getDimensionPixelSize(
+                    R.dimen.notification_side_paddings);
+        }
+        mStackScrollAlgorithm.initView(mContext);
+        updateSidePadding(getWidth());
+        updateBgColor();
+        updateDecorViews();
+        requestLayout();
+        invalidate();
+    }
+
     @ShadeViewRefactor(RefactorComponent.DECORATOR)
     protected void onDraw(Canvas canvas) {
         if (mShouldDrawNotificationBackground
@@ -1037,7 +1063,11 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
         mOverflingDistance = configuration.getScaledOverflingDistance();
 
         Resources res = context.getResources();
-        mGapHeight = res.getDimensionPixelSize(R.dimen.notification_section_divider_height);
+        if (InvStyleHelper.isCompactStyleActive(context) && TileUtils.isInvQsEnabled(context)) {
+            mGapHeight = Math.round(10f * context.getResources().getDisplayMetrics().density);
+        } else {
+            mGapHeight = res.getDimensionPixelSize(R.dimen.notification_section_divider_height);
+        }
         mStackScrollAlgorithm.initView(context);
         mAmbientState.reload(context);
         mPaddingBetweenElements = Math.max(1,
@@ -1046,7 +1076,11 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
                 R.dimen.min_top_overscroll_to_qs);
         mStatusBarHeight = SystemBarUtils.getStatusBarHeight(mContext);
         mBottomPadding = res.getDimensionPixelSize(R.dimen.notification_panel_padding_bottom);
-        mMinimumPaddings = res.getDimensionPixelSize(R.dimen.notification_side_paddings);
+        if (InvStyleHelper.isGlassBlurActive(context) && TileUtils.isInvQsEnabled(context)) {
+            mMinimumPaddings = InvPanelConfig.Companion.defaultSidePaddingPx(context);
+        } else {
+            mMinimumPaddings = res.getDimensionPixelSize(R.dimen.notification_side_paddings);
+        }
         mQsTilePadding = res.getDimensionPixelOffset(R.dimen.qs_tile_margin_horizontal);
         mSkinnyNotifsInLandscape = res.getBoolean(R.bool.config_skinnyNotifsInLandscape);
         mSidePaddings = mMinimumPaddings;  // Updated in onMeasure by updateSidePadding()
@@ -4676,9 +4710,38 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
         addView(mEmptyShadeView, index);
     }
 
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        InvStyleHelper.registerDialogVisibilityListener(mInvDialogVisibilityListener);
+        refreshEmptyShadeSuppression();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        InvStyleHelper.unregisterDialogVisibilityListener(mInvDialogVisibilityListener);
+        super.onDetachedFromWindow();
+    }
+
+    private boolean isEmptyShadeSuppressed() {
+        return mQsFullScreen || mQsExpansionFraction > 0.05f
+                || (TileUtils.isInvQsEnabled(mContext) && InvStyleHelper.isInvDialogOpen());
+    }
+
+    private void refreshEmptyShadeSuppression() {
+        if (mEmptyShadeView == null) {
+            return;
+        }
+        boolean shouldBeVisible = mLastEmptyShadeVisible && !isEmptyShadeSuppressed();
+        if (mEmptyShadeView.isVisible() != shouldBeVisible) {
+            mEmptyShadeView.setVisible(shouldBeVisible, mIsExpanded && mAnimationsEnabled);
+        }
+    }
+
     @ShadeViewRefactor(RefactorComponent.SHADE_VIEW)
     void updateEmptyShadeView(boolean visible, boolean areNotificationsHiddenInShade) {
-        mEmptyShadeView.setVisible(visible, mIsExpanded && mAnimationsEnabled);
+        mLastEmptyShadeVisible = visible;
+        mEmptyShadeView.setVisible(visible && !isEmptyShadeSuppressed(), mIsExpanded && mAnimationsEnabled);
 
         if (areNotificationsHiddenInShade) {
             updateEmptyShadeView(R.string.dnd_suppressing_shade_text, 0, 0);
@@ -5050,6 +5113,7 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
         mQsFullScreen = qsFullScreen;
         updateAlgorithmLayoutMinHeight();
         updateScrollability();
+        refreshEmptyShadeSuppression();
     }
 
     boolean isQsFullScreen() {
@@ -5060,8 +5124,12 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
     public void setQsExpansionFraction(float qsExpansionFraction) {
         boolean footerAffected = mQsExpansionFraction != qsExpansionFraction
                 && (mQsExpansionFraction == 1 || qsExpansionFraction == 1);
+        boolean wasEmptySuppressed = isEmptyShadeSuppressed();
         mQsExpansionFraction = qsExpansionFraction;
         updateUseRoundedRectClipping();
+        if (wasEmptySuppressed != isEmptyShadeSuppressed()) {
+            refreshEmptyShadeSuppression();
+        }
 
         // If notifications are scrolled,
         // clear out scrollY by the time we push notifications offscreen

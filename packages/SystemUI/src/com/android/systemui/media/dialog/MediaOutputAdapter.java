@@ -257,10 +257,16 @@ public class MediaOutputAdapter extends MediaOutputBaseAdapter {
                                 mController.getColorItemContent());
                         setUpContentDescriptionForView(mContainerLayout, false, device);
                         mCurrentActivePosition = position;
-                        setSingleLineLayout(getItemTitle(device), true /* showSeekBar */,
+                        final boolean showVolumeSeekBar = mController.isVolumeControlEnabled(device)
+                                && (mController.isPlaying()
+                                || device.getDeviceType()
+                                != MediaDevice.MediaDeviceType.TYPE_PHONE_DEVICE);
+                        setSingleLineLayout(getItemTitle(device), showVolumeSeekBar,
                                 false /* showProgressBar */, false /* showCheckBox */,
-                                false /* showEndTouchArea */);
-                        initSeekbar(device, isCurrentSeekbarInvisible);
+                                false /* showEndTouchArea */, true /* isConnectedDevice */);
+                        if (showVolumeSeekBar) {
+                            initSeekbar(device, isCurrentSeekbarInvisible);
+                        }
                     }
                 } else if (isDeviceIncluded(mController.getSelectableMediaDevice(), device)) {
                     setUpDeviceIcon(device);

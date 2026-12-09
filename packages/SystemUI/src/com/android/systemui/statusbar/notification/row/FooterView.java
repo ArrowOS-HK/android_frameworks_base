@@ -24,8 +24,14 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.util.AttributeSet;
 import android.util.IndentingPrintWriter;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.TextView;
 
@@ -33,6 +39,9 @@ import androidx.annotation.NonNull;
 
 import com.android.settingslib.Utils;
 import com.android.systemui.R;
+import com.android.systemui.common.ui.drawable.CosTileBorderDrawable;
+import com.android.systemui.qs.TileUtils;
+import com.android.systemui.qs.inv.InvStyleHelper;
 import com.android.systemui.statusbar.notification.stack.ExpandableViewState;
 import com.android.systemui.statusbar.notification.stack.ViewState;
 import com.android.systemui.util.DumpUtilsKt;
@@ -174,11 +183,60 @@ public class FooterView extends StackScrollerDecorView {
      */
     public void updateColors() {
         Resources.Theme theme = mContext.getTheme();
-        int textColor = getResources().getColor(R.color.notif_pill_text, theme);
-        mClearAllButton.setBackground(theme.getDrawable(R.drawable.notif_footer_btn_background));
-        mClearAllButton.setTextColor(textColor);
-        mManageButton.setBackground(theme.getDrawable(R.drawable.notif_footer_btn_background));
-        mManageButton.setTextColor(textColor);
+        boolean cosTranslucent = InvStyleHelper.isTranslucentTilesActive(mContext)
+                && TileUtils.isInvQsEnabled(mContext);
+        boolean cosEdgeGlow = InvStyleHelper.isTileSpotlightActive(mContext)
+                && TileUtils.isInvQsEnabled(mContext);
+        if (cosTranslucent || cosEdgeGlow) {
+            boolean night = InvStyleHelper.isNightMode(mContext);
+            float density = getResources().getDisplayMetrics().density;
+            int pillFill = cosTranslucent
+                    ? (night ? 0x3DFFFFFF : 0x66FFFFFF)
+                    : Utils.getColorAttrDefaultColor(mContext, com.android.internal.R.attr.colorSurface);
+            int pillText = cosTranslucent
+                    ? (night ? 0xF2FFFFFF : mContext.getColor(R.color.inv_text_primary))
+                    : getResources().getColor(R.color.notif_pill_text, theme);
+            int insetV = Math.round((cosTranslucent ? 5f : 4f) * density);
+            int padH = Math.round(20f * density);
+            float cornerPx = 20f * density;
+            ColorStateList rippleColor =
+                    Utils.getColorAttr(mContext, android.R.attr.colorControlHighlight);
+            for (FooterViewButton btn : new FooterViewButton[] {mClearAllButton, mManageButton}) {
+                if (btn == null) continue;
+                GradientDrawable gd = new GradientDrawable();
+                gd.setShape(GradientDrawable.RECTANGLE);
+                gd.setColor(pillFill);
+                gd.setCornerRadius(cornerPx);
+
+                Drawable baseLayer;
+                if (cosEdgeGlow) {
+                    CosTileBorderDrawable rim = new CosTileBorderDrawable(density);
+                    rim.setLightMode(!night);
+                    rim.setCornerRadius(cornerPx);
+                    baseLayer = new LayerDrawable(new Drawable[] {gd, rim});
+                } else {
+                    baseLayer = gd;
+                }
+                InsetDrawable inset = new InsetDrawable(baseLayer, 0, insetV, 0, insetV);
+                btn.setBackground(new RippleDrawable(rippleColor, inset, null));
+                btn.setTextColor(pillText);
+                btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+                btn.setIncludeFontPadding(!cosTranslucent);
+                btn.setGravity(Gravity.CENTER);
+                btn.setPaddingRelative(padH, 0, padH, 0);
+                InvStyleHelper.INSTANCE.applyCosBorder(btn, false, -1f);
+            }
+        } else {
+            int textColor = getResources().getColor(R.color.notif_pill_text, theme);
+            mClearAllButton.setBackground(theme.getDrawable(R.drawable.notif_footer_btn_background));
+            mClearAllButton.setTextColor(textColor);
+            mClearAllButton.setIncludeFontPadding(true);
+            mManageButton.setBackground(theme.getDrawable(R.drawable.notif_footer_btn_background));
+            mManageButton.setTextColor(textColor);
+            mManageButton.setIncludeFontPadding(true);
+            InvStyleHelper.INSTANCE.applyCosBorder(mClearAllButton, false, -1f);
+            InvStyleHelper.INSTANCE.applyCosBorder(mManageButton, false, -1f);
+        }
         final @ColorInt int labelTextColor =
                 Utils.getColorAttrDefaultColor(mContext, android.R.attr.textColorPrimary);
         mSeenNotifsFooterTextView.setTextColor(labelTextColor);

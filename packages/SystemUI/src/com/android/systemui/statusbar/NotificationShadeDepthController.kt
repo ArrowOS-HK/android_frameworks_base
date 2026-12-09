@@ -29,6 +29,7 @@ import android.util.IndentingPrintWriter
 import android.util.Log
 import android.util.MathUtils
 import android.view.Choreographer
+import android.view.CrossWindowBlurListeners
 import android.view.View
 import androidx.annotation.VisibleForTesting
 import androidx.dynamicanimation.animation.FloatPropertyCompat
@@ -40,6 +41,7 @@ import com.android.systemui.animation.ShadeInterpolation
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dump.DumpManager
 import com.android.systemui.plugins.statusbar.StatusBarStateController
+import com.android.systemui.qs.inv.InvStyleHelper
 import com.android.systemui.shade.ShadeExpansionChangeEvent
 import com.android.systemui.shade.ShadeExpansionListener
 import com.android.systemui.statusbar.phone.BiometricUnlockController
@@ -51,6 +53,7 @@ import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.util.LargeScreenUtils
 import com.android.systemui.util.WallpaperController
 import java.io.PrintWriter
+import java.util.function.Consumer
 import javax.inject.Inject
 import kotlin.math.max
 import kotlin.math.sign
@@ -103,8 +106,10 @@ class NotificationShadeDepthController @Inject constructor(
     private var prevShadeDirection = 0
     private var prevShadeVelocity = 0f
 
-    // Only for dumpsys
-    private var lastAppliedBlur = 0
+    // Only for dumpsys & de-duplication
+    private var lastAppliedBlur = -1
+    private var lastAppliedZoomOut = -1f
+    private var lastAppliedOpaque = false
 
     // Shade expansion offset that happens when pulling down on a HUN.
     var panelPullDownMinFraction = 0f
@@ -214,6 +219,30 @@ class NotificationShadeDepthController @Inject constructor(
         combinedBlur = max(combinedBlur, blurUtils.blurRadiusOfRatio(transitionToFullShadeProgress))
         var shadeRadius = max(combinedBlur, wakeAndUnlockBlurRadius)
 
+        if (InvStyleHelper.isGlassBlurActive(context) && blurUtils.supportsBlursOnWindows()) {
+            val safeShadeExp = if (shadeExpansion.isFinite()) shadeExpansion else 0f
+            val safeQsExp = if (qsPanelExpansion.isFinite()) qsPanelExpansion else 0f
+            val safeTrans = if (transitionToFullShadeProgress.isFinite()) transitionToFullShadeProgress else 0f
+            val expRatio = ShadeInterpolation.getNotificationScrimAlpha(
+                if (shouldApplyShadeBlur()) safeShadeExp else 0f
+            )
+            val qsRatio = ShadeInterpolation.getNotificationScrimAlpha(safeQsExp) * safeShadeExp
+            val glassRatio = max(expRatio, max(qsRatio, safeTrans)).let {
+                if (it.isFinite()) it.coerceIn(0f, 1f) else 0f
+            }
+            if (glassRatio > 0f) {
+                val glassMax = InvStyleHelper.getGlassBlurMaxRadiusPx(context).toFloat()
+                    .coerceIn(
+                        blurUtils.minBlurRadius.toFloat(),
+                        blurUtils.maxBlurRadius.toFloat()
+                    )
+                val glassBlur = MathUtils.lerp(blurUtils.minBlurRadius.toFloat(), glassMax, glassRatio)
+                if (glassBlur.isFinite()) {
+                    shadeRadius = max(shadeRadius, glassBlur)
+                }
+            }
+        }
+
         if (blursDisabledForAppLaunch || blursDisabledForUnlock) {
             shadeRadius = 0f
         }
@@ -225,8 +254,8 @@ class NotificationShadeDepthController @Inject constructor(
             zoomOut = 0f
         }
 
-        // Make blur be 0 if it is necessary to stop blur effect.
-        if (scrimsVisible) {
+        // Make blur be 0 if it is necessary to stop blur effect or user disabled glass blur.
+        if (scrimsVisible || !InvStyleHelper.isGlassBlurActive(context)) {
             blur = 0
             zoomOut = 0f
         }
@@ -239,15 +268,20 @@ class NotificationShadeDepthController @Inject constructor(
         blur = (blur * (1f - brightnessMirrorSpring.ratio)).toInt()
 
         val opaque = scrimsVisible && !blursDisabledForAppLaunch
-        Trace.traceCounter(Trace.TRACE_TAG_APP, "shade_blur_radius", blur)
-        blurUtils.applyBlur(root.viewRootImpl, blur, opaque)
-        lastAppliedBlur = blur
-        wallpaperController.setNotificationShadeZoom(zoomOut)
-        listeners.forEach {
-            it.onWallpaperZoomOutChanged(zoomOut)
-            it.onBlurRadiusChanged(blur)
+        val rootView = if (this::root.isInitialized) root else null
+        blurUtils.applyBlur(rootView?.viewRootImpl, blur, opaque)
+        if (blur != lastAppliedBlur || zoomOut != lastAppliedZoomOut || opaque != lastAppliedOpaque) {
+            Trace.traceCounter(Trace.TRACE_TAG_APP, "shade_blur_radius", blur)
+            lastAppliedBlur = blur
+            lastAppliedZoomOut = zoomOut
+            lastAppliedOpaque = opaque
+            wallpaperController.setNotificationShadeZoom(zoomOut)
+            listeners.forEach {
+                it.onWallpaperZoomOutChanged(zoomOut)
+                it.onBlurRadiusChanged(blur)
+            }
+            notificationShadeWindowController.setBackgroundBlurRadius(blur)
         }
-        notificationShadeWindowController.setBackgroundBlurRadius(blur)
     }
 
     /**
@@ -328,6 +362,17 @@ class NotificationShadeDepthController @Inject constructor(
                 updateResources()
             }
         })
+        InvStyleHelper.ensureSystemObserver(context)
+        InvStyleHelper.registerBlurListener {
+            scheduleUpdate()
+        }
+        try {
+            CrossWindowBlurListeners.getInstance().addListener(
+                context.mainExecutor,
+                Consumer<Boolean> { scheduleUpdate() }
+            )
+        } catch (_: Throwable) {
+        }
     }
 
     private fun updateResources() {

@@ -29,6 +29,11 @@
     <dimen name="status_bar_battery_icon_height_landscape_ios16">15dp</dimen>
     <dimen name="status_bar_battery_icon_height_landscape_origami">12dp</dimen>
     <dimen name="status_bar_battery_icon_height_landscape_miui_pill">12dp</dimen>
+    <dimen name="status_bar_battery_icon_height_landscape_oneui7">13dp</dimen>
+    <dimen name="status_bar_battery_icon_height_heart">14dp</dimen>
+    <dimen name="status_bar_battery_icon_height_landscape_smiley">13dp</dimen>
+    <dimen name="status_bar_battery_icon_height_landscape_faintui">15dp</dimen>
+    <dimen name="status_bar_battery_icon_height_battery_inverter">14dp</dimen>
 
     <!-- Width of the landscape battery icon in the status bar. -->
     <dimen name="status_bar_battery_icon_width_landscape">20dp</dimen>
@@ -40,6 +45,11 @@
     <dimen name="status_bar_battery_icon_width_landscape_ios16">27dp</dimen>
     <dimen name="status_bar_battery_icon_width_landscape_origami">20dp</dimen>
     <dimen name="status_bar_battery_icon_width_landscape_miui_pill">24dp</dimen>
+    <dimen name="status_bar_battery_icon_width_landscape_oneui7">26dp</dimen>
+    <dimen name="status_bar_battery_icon_width_heart">14dp</dimen>
+    <dimen name="status_bar_battery_icon_width_landscape_smiley">24dp</dimen>
+    <dimen name="status_bar_battery_icon_width_landscape_faintui">24dp</dimen>
+    <dimen name="status_bar_battery_icon_width_battery_inverter">14dp</dimen>
 
     <!-- Maximum vertical offset of statusbar for burn-in protection -->
     <dimen name="status_bar_offset_max_y">4dp</dimen>

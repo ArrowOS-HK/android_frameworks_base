@@ -41,6 +41,7 @@ object InvGridAnimator {
                 ChangeBounds().apply {
                     duration = 380L
                     interpolator = OvershootInterpolator(1.18f)
+                    excludeChildren(R.id.media_content, true)
                 }
             )
             addTransition(Fade(Fade.IN).apply { duration = 200L })
