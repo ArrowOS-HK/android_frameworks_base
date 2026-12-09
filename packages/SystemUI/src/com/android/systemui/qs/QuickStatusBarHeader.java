@@ -60,6 +60,7 @@ public class QuickStatusBarHeader extends FrameLayout {
     private boolean mInvControlsDirty = true;
     private int mLastInvControlsCount = -1;
     private boolean mInvPrefRegistered;
+    private boolean mInvBlurRegistered;
     private QSHost mInvQsHost;
     private boolean mInvHostCallbackRegistered;
 
@@ -78,6 +79,13 @@ public class QuickStatusBarHeader extends FrameLayout {
                 }
             };
 
+    private final Runnable mInvBlurListener = () -> {
+        mInvControlsDirty = true;
+        if (mInvQqsControlsHost != null && isAttachedToWindow()) {
+            mInvQqsControlsHost.post(() -> rebuildInvQuickControls(true));
+        }
+    };
+
     public QuickStatusBarHeader(Context context, AttributeSet attrs) {
         super(context, attrs);
     }
@@ -95,9 +103,14 @@ public class QuickStatusBarHeader extends FrameLayout {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        InvStyleHelper.ensureSystemObserver(mContext);
         if (mInvConfig != null && !mInvPrefRegistered) {
             mInvConfig.registerListener(mInvPrefListener);
             mInvPrefRegistered = true;
+        }
+        if (!mInvBlurRegistered) {
+            InvStyleHelper.registerBlurListener(mInvBlurListener);
+            mInvBlurRegistered = true;
         }
         if (mInvQsHost != null && !mInvHostCallbackRegistered) {
             mInvQsHost.addCallback(mInvHostCallback);
@@ -110,6 +123,10 @@ public class QuickStatusBarHeader extends FrameLayout {
         if (mInvConfig != null && mInvPrefRegistered) {
             mInvConfig.unregisterListener(mInvPrefListener);
             mInvPrefRegistered = false;
+        }
+        if (mInvBlurRegistered) {
+            InvStyleHelper.unregisterBlurListener(mInvBlurListener);
+            mInvBlurRegistered = false;
         }
         if (mInvQsHost != null && mInvHostCallbackRegistered) {
             mInvQsHost.removeCallback(mInvHostCallback);
@@ -330,6 +347,11 @@ public class QuickStatusBarHeader extends FrameLayout {
         if (isAttachedToWindow() && !mInvPrefRegistered) {
             mInvConfig.registerListener(mInvPrefListener);
             mInvPrefRegistered = true;
+        }
+        InvStyleHelper.ensureSystemObserver(mContext);
+        if (isAttachedToWindow() && !mInvBlurRegistered) {
+            InvStyleHelper.registerBlurListener(mInvBlurListener);
+            mInvBlurRegistered = true;
         }
         if (mInvControlsBinder == null) {
             mInvControlsBinder = new InvControlGridBinder(mContext, mInvConfig);

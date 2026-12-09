@@ -129,6 +129,7 @@ class ThemedPathBatteryDrawable(
     private var colorLevels: IntArray
     private var fillColor: Int = Color.WHITE
     private var levelColor: Int = Color.WHITE
+    private var backgroundAlpha: Int = DEFAULT_TRACK_ALPHA
     private var batteryLevel: Int = 0
     private var intrinsicWidth: Int
     private var intrinsicHeight: Int
@@ -162,7 +163,7 @@ class ThemedPathBatteryDrawable(
 
     private val backgroundFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = frameColor
-        alpha = 85
+        alpha = DEFAULT_TRACK_ALPHA
         isDither = true
         style = Paint.Style.FILL
     }
@@ -298,7 +299,15 @@ class ThemedPathBatteryDrawable(
     fun setColors(fgColor: Int, bgColor: Int, singleToneColor: Int) {
         fillColor = fgColor
         fillPaint.color = fillColor
-        backgroundFillPaint.color = bgColor
+        // ShadeHeaderController passes opaque/bright textColorSecondary for bgColor;
+        // derive a translucent track from fgColor so unfilled portion keeps clear contrast.
+        val trackColor = if (Color.alpha(bgColor) > 100) {
+            (fgColor and 0x00FFFFFF) or (DEFAULT_TRACK_ALPHA shl 24)
+        } else {
+            bgColor
+        }
+        backgroundAlpha = Color.alpha(trackColor)
+        backgroundFillPaint.color = trackColor
         levelColor = batteryColorForLevel(batteryLevel)
         invalidateSelf()
     }
@@ -327,7 +336,7 @@ class ThemedPathBatteryDrawable(
 
     override fun setAlpha(alpha: Int) {
         fillPaint.alpha = alpha
-        backgroundFillPaint.alpha = (alpha * 85) / 255
+        backgroundFillPaint.alpha = (alpha * backgroundAlpha) / 255
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
@@ -348,5 +357,6 @@ class ThemedPathBatteryDrawable(
         private const val CRITICAL_FILL_COLOR = 0xFFFF3B30.toInt()
         private const val CRITICAL_LEVEL = 15
         private const val FULL_LEVEL_THRESHOLD = 95
+        private const val DEFAULT_TRACK_ALPHA = 85
     }
 }
