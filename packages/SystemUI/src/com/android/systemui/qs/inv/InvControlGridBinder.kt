@@ -107,7 +107,11 @@ class InvControlGridBinder(
 
     private var qsHost: QSHost? = null
     private val controlBindings = mutableMapOf<InvControlId, ControlSurfaceBinding>()
-    private data class TileHolder(val tile: QSTile, val callback: QSTile.Callback)
+    private data class TileHolder(
+        val tile: QSTile,
+        val callback: QSTile.Callback,
+        val refresh: () -> Unit
+    )
     private data class UnifiedDragPayload(val token: String, val scope: InvGridScope)
     private val tileHolders = mutableListOf<TileHolder>()
     private val extraTiles = LinkedHashMap<String, QSTile>()
@@ -121,6 +125,7 @@ class InvControlGridBinder(
     private var lastBuiltWidth = 0
     private var lastBuiltGap = 0
     private var lastBuiltCell = 0
+    private var lastBuiltVisualStyleSig: String? = null
     private val editTransitionReady = java.util.WeakHashMap<ViewGroup, Boolean>()
     private var savedTilePage = 0
     private var activePager: InvTilePager? = null
@@ -538,6 +543,7 @@ class InvControlGridBinder(
         val gap = config.computeGridGapPx(hostWidth, cols)
         val activeScope = scope ?: if (qqsMode) InvGridScope.QQS else InvGridScope.QS_PINNED
         val showLabels = if (qqsMode || activeScope == InvGridScope.QQS) false else config.showLabels
+        val currentStyleSig = config.visualStyleSignature()
         val rawHostSpecs = qsHost?.tiles?.map { it.tileSpec }.orEmpty()
         val hostTilesBySpec = resolveTilesBySpec(rawHostSpecs, qqsOnly = qqsMode || activeScope == InvGridScope.QQS)
         val hostSpecs = rawHostSpecs
@@ -581,6 +587,7 @@ class InvControlGridBinder(
             tileItemsForPaged = emptyList()
             lastPagedSignature = null
         }
+        lastBuiltVisualStyleSig = currentStyleSig
 
         if (clearBindings) {
             clearTileCallbacks()
@@ -1289,12 +1296,21 @@ class InvControlGridBinder(
         activePager?.resetToFirstPage()
     }
 
+    fun needsVisualRebuild(): Boolean {
+        val prev = lastBuiltVisualStyleSig ?: return false
+        return prev != config.visualStyleSignature()
+    }
+
     fun startListening() {
         if (listening) return
         listening = true
         sliders.startListening()
         media.startListening()
         tileHolders.forEach { it.tile.setListening(this, true) }
+        if (needsVisualRebuild()) {
+            lastBuiltVisualStyleSig = config.visualStyleSignature()
+            tileHolders.forEach { it.refresh() }
+        }
         bluetoothController.addCallback(bluetoothCallback)
         try {
             connectivityManager?.registerNetworkCallback(
@@ -1719,6 +1735,12 @@ class InvControlGridBinder(
             }
         }
 
+        val refreshTile: () -> Unit = {
+            renderTileState(
+                tile, tile.state, bodyView, icon, label, summary, divider, isWide,
+                config.isTileSquare(tile.tileSpec), chipView, lottieView
+            )
+        }
         val cb = QSTile.Callback { state ->
             handler.post {
                 renderTileState(
@@ -1727,7 +1749,7 @@ class InvControlGridBinder(
                 )
             }
         }
-        tileHolders.add(TileHolder(tile, cb))
+        tileHolders.add(TileHolder(tile, cb, refreshTile))
         tile.addCallback(cb)
         tile.setListening(this, listening)
         renderTileState(

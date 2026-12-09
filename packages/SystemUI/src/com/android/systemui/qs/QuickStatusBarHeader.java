@@ -116,6 +116,10 @@ public class QuickStatusBarHeader extends FrameLayout {
             mInvQsHost.addCallback(mInvHostCallback);
             mInvHostCallbackRegistered = true;
         }
+        if (mInvQqsControlsHost != null && (mInvControlsDirty
+                || (mInvControlsBinder != null && mInvControlsBinder.needsVisualRebuild()))) {
+            mInvQqsControlsHost.post(() -> rebuildInvQuickControls(true));
+        }
     }
 
     @Override
@@ -255,6 +259,10 @@ public class QuickStatusBarHeader extends FrameLayout {
                 mInvQqsControlsHost.setVisibility(View.INVISIBLE);
             } else {
                 mInvQqsControlsHost.setVisibility(View.VISIBLE);
+                if (mInvControlsDirty
+                        || (mInvControlsBinder != null && mInvControlsBinder.needsVisualRebuild())) {
+                    rebuildInvQuickControls(true);
+                }
             }
         }
         if (mExpanded == expanded) return;
@@ -299,6 +307,10 @@ public class QuickStatusBarHeader extends FrameLayout {
             if (mInvQqsControlsHost.getVisibility() != targetVis) {
                 mInvQqsControlsHost.setVisibility(targetVis);
             }
+            if (targetVis == View.VISIBLE && (mInvControlsDirty
+                    || (mInvControlsBinder != null && mInvControlsBinder.needsVisualRebuild()))) {
+                rebuildInvQuickControls(true);
+            }
         }
         if (!TileUtils.canShowQsWidgets(mContext)) return;
         if (mQQSContainerAnimator != null) {
@@ -313,6 +325,9 @@ public class QuickStatusBarHeader extends FrameLayout {
         if (mInvControlsBinder != null) {
             if (listening && mInvQqsControlsHost != null
                     && mInvQqsControlsHost.getVisibility() == View.VISIBLE) {
+                if (mInvControlsDirty || mInvControlsBinder.needsVisualRebuild()) {
+                    rebuildInvQuickControls(true);
+                }
                 mInvControlsBinder.startListening();
             } else {
                 mInvControlsBinder.stopListening();
