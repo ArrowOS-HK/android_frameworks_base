@@ -169,10 +169,6 @@ public class QSAnimator implements QSHost.Callback, PagedTileLayout.PageListener
         mQSExpansionPathInterpolator = qsExpansionPathInterpolator;
         mHost.addCallback(this);
         mQsPanelController.addOnAttachStateChangeListener(this);
-        qs.getView().addOnLayoutChangeListener(this);
-        if (mQsPanelController.isAttachedToWindow()) {
-            onViewAttachedToWindow(null);
-        }
         QSTileLayout tileLayout = mQsPanelController.getTileLayout();
         if (tileLayout instanceof PagedTileLayout) {
             mPagedLayout = ((PagedTileLayout) tileLayout);
@@ -180,6 +176,14 @@ public class QSAnimator implements QSHost.Callback, PagedTileLayout.PageListener
             Log.w(TAG, "QS Not using page layout");
         }
         mQsPanelController.setPageListener(this);
+        qs.getView().addOnLayoutChangeListener(this);
+        mQuickQsPanel.addOnLayoutChangeListener(this);
+        if (tileLayout instanceof View) {
+            ((View) tileLayout).addOnLayoutChangeListener(this);
+        }
+        if (mQsPanelController.isAttachedToWindow()) {
+            onViewAttachedToWindow(null);
+        }
     }
 
     public void onRtlChanged() {
@@ -222,13 +226,28 @@ public class QSAnimator implements QSHost.Callback, PagedTileLayout.PageListener
 
     @Override
     public void onViewAttachedToWindow(@NonNull View view) {
-        updateAnimators();
+        View qsView = mQs.getView();
+        if (qsView != null && qsView.isLaidOut()) {
+            updateAnimators();
+            setCurrentPosition();
+        } else {
+            requestAnimatorUpdate();
+        }
         mQuickQSPanelController.mMediaHost.addVisibilityChangeListener(mMediaHostVisibilityListener);
     }
 
     @Override
     public void onViewDetachedFromWindow(@NonNull View v) {
         mHost.removeCallback(this);
+        View qsView = mQs.getView();
+        if (qsView != null) {
+            qsView.removeOnLayoutChangeListener(this);
+        }
+        mQuickQsPanel.removeOnLayoutChangeListener(this);
+        QSTileLayout tileLayout = mQsPanelController.getTileLayout();
+        if (tileLayout instanceof View) {
+            ((View) tileLayout).removeOnLayoutChangeListener(this);
+        }
         mQuickQSPanelController.mMediaHost.removeVisibilityChangeListener(mMediaHostVisibilityListener);
     }
 
@@ -254,6 +273,8 @@ public class QSAnimator implements QSHost.Callback, PagedTileLayout.PageListener
         if (mOnFirstPage == isFirst) return;
         if (!isFirst) {
             clearAnimationState();
+        } else {
+            requestAnimatorUpdate();
         }
         mOnFirstPage = isFirst;
     }
@@ -287,6 +308,20 @@ public class QSAnimator implements QSHost.Callback, PagedTileLayout.PageListener
     }
 
     private void updateAnimators() {
+        View qsView = mQs.getView();
+        View qqsTileLayout = mQuickQSPanelController.getTileLayout() instanceof View
+                ? (View) mQuickQSPanelController.getTileLayout() : null;
+        View qsTileLayout = mQsPanelController.getTileLayout() instanceof View
+                ? (View) mQsPanelController.getTileLayout() : null;
+        if (qsView == null || !qsView.isLaidOut()
+                || !mQuickQsPanel.isLaidOut()
+                || (qqsTileLayout != null && !qqsTileLayout.isLaidOut())
+                || (qsTileLayout != null && !qsTileLayout.isLaidOut())
+                || (mPagedLayout != null && mQsPanelController.areThereTiles()
+                        && mPagedLayout.getNumTilesFirstPage() == 0)) {
+            mNeedsAnimatorUpdate = true;
+            return;
+        }
         mNeedsAnimatorUpdate = false;
         TouchAnimator.Builder firstPageBuilder = new Builder();
         TouchAnimator.Builder translationYBuilder = new Builder();
@@ -325,6 +360,9 @@ public class QSAnimator implements QSHost.Callback, PagedTileLayout.PageListener
                 if (mPagedLayout != null && count >= mPagedLayout.getNumTilesFirstPage()) {
                     break;
                 }
+                if (tileView.getVisibility() != View.GONE && !tileView.isLaidOut()) {
+                    mNeedsAnimatorUpdate = true;
+                }
 
                 final View tileIcon = tileView.getIcon().getIconView();
                 View view = mQs.getView();
@@ -334,6 +372,9 @@ public class QSAnimator implements QSHost.Callback, PagedTileLayout.PageListener
                     // Quick tiles.
                     QSTileView quickTileView = mQuickQSPanelController.getTileView(tile);
                     if (quickTileView == null) continue;
+                    if (quickTileView.getVisibility() != View.GONE && !quickTileView.isLaidOut()) {
+                        mNeedsAnimatorUpdate = true;
+                    }
 
                     getRelativePosition(mTmpLoc1, quickTileView, view);
                     getRelativePosition(mTmpLoc2, tileView, view);
@@ -672,7 +713,6 @@ public class QSAnimator implements QSHost.Callback, PagedTileLayout.PageListener
         if (mNeedsAnimatorUpdate) {
             updateAnimators();
         }
-        if (mFirstPageAnimator == null) return;
         if (mOnKeyguard) {
             if (mShowCollapsedOnKeyguard) {
                 position = 0;
@@ -681,6 +721,7 @@ public class QSAnimator implements QSHost.Callback, PagedTileLayout.PageListener
             }
         }
         mLastPosition = position;
+        if (mFirstPageAnimator == null) return;
         if (mOnFirstPage) {
             mQuickQsPanel.setAlpha(1);
             mFirstPageAnimator.setPosition(position);
@@ -702,7 +743,9 @@ public class QSAnimator implements QSHost.Callback, PagedTileLayout.PageListener
         if (mQQSTileHeightAnimator != null) {
             mQQSTileHeightAnimator.setPosition(position);
         }
-        mQQSTranslationYAnimator.setPosition(position);
+        if (mQQSTranslationYAnimator != null) {
+            mQQSTranslationYAnimator.setPosition(position);
+        }
         mAllPagesDelayedAnimator.setPosition(position);
         if (mBrightnessOpacityAnimator != null) {
             mBrightnessOpacityAnimator.setPosition(position);
@@ -772,15 +815,19 @@ public class QSAnimator implements QSHost.Callback, PagedTileLayout.PageListener
     @Override
     public void onLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft,
             int oldTop, int oldRight, int oldBottom) {
-        boolean actualChange =
-                left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom;
-        if (actualChange) mExecutor.execute(mUpdateAnimators);
+        boolean actualChange = v != mQs.getView()
+                || left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom;
+        if (actualChange) {
+            requestAnimatorUpdate();
+            mExecutor.execute(mUpdateAnimators);
+        }
     }
 
     @Override
     public void onTilesChanged() {
         // Give the QS panels a moment to generate their new tiles, then create all new animators
         // hooked up to the new views.
+        requestAnimatorUpdate();
         mExecutor.execute(mUpdateAnimators);
     }
 
@@ -798,6 +845,7 @@ public class QSAnimator implements QSHost.Callback, PagedTileLayout.PageListener
             };
 
     private final Runnable mUpdateAnimators = () -> {
+        if (!mNeedsAnimatorUpdate) return;
         updateAnimators();
         setCurrentPosition();
     };
