@@ -375,7 +375,9 @@ public class PipTaskOrganizer implements ShellTaskOrganizer.TaskListener,
         pipTransitionController.registerPipTransitionCallback(mPipTransitionCallback);
         mPipTransitionState.addOnPipTransitionStateChangedListener(
                 (oldState, newState) -> {
-                    if (mPipTransitionState.isEnteringPip()
+                    if ((PipTransitionState.isEnteringPip(newState)
+                            || PipTransitionState.hasEnteredPip(newState)
+                            || newState == PipTransitionState.UNDEFINED)
                             && mRemoveStaledPinnedTaskRunnable != null) {
                         mMainExecutor.removeCallbacks(mRemoveStaledPinnedTaskRunnable);
                         mRemoveStaledPinnedTaskRunnable = null;
