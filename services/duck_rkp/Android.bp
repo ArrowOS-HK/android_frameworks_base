@@ -1,0 +1,13 @@
+aidl_interface {
+    name: "vendor.arrow.duckrkp",
+    srcs: ["aidl/vendor/arrow/duckrkp/*.aidl"],
+    local_include_dir: "aidl",
+    vendor_available: true,
+    stability: "vintf",
+    owner: "ArrowOS",
+    versions_with_info: [{version: "1", imports: []}],
+    backend: {
+        java: {sdk_version: "module_current"},
+        cpp: {enabled: false},
+    },
+}
