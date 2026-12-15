@@ -193,6 +193,7 @@ import com.android.server.sensorprivacy.SensorPrivacyService;
 import com.android.server.sensors.SensorService;
 import com.android.server.signedconfig.SignedConfigService;
 import com.android.server.soundtrigger.SoundTriggerService;
+import com.android.server.spoof.AxSpoofManagerService;
 import com.android.server.soundtrigger_middleware.SoundTriggerMiddlewareService;
 import com.android.server.statusbar.StatusBarManagerService;
 import com.android.server.storage.DeviceStorageMonitorService;
@@ -1315,6 +1316,10 @@ public final class SystemServer implements Dumpable {
         mSystemServiceManager.startService(new OverlayManagerService(mSystemContext));
         t.traceEnd();
 
+        t.traceBegin("StartAxSpoofManagerService");
+        mSystemServiceManager.startService(AxSpoofManagerService.class);
+        t.traceEnd();
+
         // Manages Resources packages
         t.traceBegin("StartResourcesManagerService");
         ResourcesManagerService resourcesService = new ResourcesManagerService(mSystemContext);
@@ -1557,6 +1562,14 @@ public final class SystemServer implements Dumpable {
             t.traceBegin("StartDynamicSystemService");
             dynamicSystem = new DynamicSystemService(context);
             ServiceManager.addService("dynamic_system", dynamicSystem);
+            t.traceEnd();
+
+            t.traceBegin("InitVBMetaDigest");
+            try {
+                android.security.trickystore.AttestationUtils.initBootHash();
+            } catch (Throwable e) {
+                Slog.e(TAG, "Failed to init VBMeta digest", e);
+            }
             t.traceEnd();
 
             if (!isWatch) {
